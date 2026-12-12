@@ -1,8 +1,13 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import UploadPage from './upload/UploadPage'
 
 // The fan upload page is /e/<hashtag>, the link behind each event's QR code.
 const uploadMatch = window.location.pathname.match(/^\/e\/([^/]+)\/?$/)
+
+const GoogleSignIn = lazy(() => import('./GoogleSignIn').then((module) => ({ default: module.GoogleSignIn })))
+const googleConfigured = Boolean(
+  import.meta.env.VITE_FIREBASE_API_KEY?.trim() && import.meta.env.VITE_FIREBASE_APP_ID?.trim(),
+)
 
 function App() {
   if (uploadMatch) return <UploadPage hashtag={decodeURIComponent(uploadMatch[1])} />
@@ -47,6 +52,17 @@ function Home() {
       <p>
         <a href="/e/UntoldMainStage">Demo upload page</a>
       </p>
+      {googleConfigured ? (
+        <Suspense fallback={<p>Loading organizer sign-in…</p>}>
+          <GoogleSignIn />
+        </Suspense>
+      ) : (
+        <section aria-label="Organizer sign-in">
+          <h2>Organizer access</h2>
+          <button type="button" disabled>Continue with Google</button>
+          <p>Google sign-in is not configured in this environment.</p>
+        </section>
+      )}
     </main>
   )
 }
