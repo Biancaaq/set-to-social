@@ -14,14 +14,12 @@ CREATE TABLE IF NOT EXISTS staff_blocks (
     updated_at TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS instagram_dm_challenges (
-    phrase TEXT PRIMARY KEY,
-    browser_key TEXT UNIQUE NOT NULL,
-    username TEXT NOT NULL,
-    expires INTEGER NOT NULL,
-    attempts INTEGER NOT NULL DEFAULT 0,
-    igsid TEXT
+CREATE TABLE IF NOT EXISTS fan_video_sessions (
+    token_hash TEXT PRIMARY KEY,
+    firebase_uid TEXT NOT NULL,
+    expires INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS fan_video_sessions_expiry ON fan_video_sessions (expires);
 
 CREATE TABLE IF NOT EXISTS instagram_participants (
     igsid TEXT PRIMARY KEY,
@@ -61,9 +59,9 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE TABLE IF NOT EXISTS contributors (
     id               INTEGER PRIMARY KEY,
     event_id         INTEGER NOT NULL REFERENCES events(id),
-    -- A random id the upload page keeps in the fan's browser. It's what identifies a
-    -- fan now that the page doesn't ask for an email.
+    -- Browser ID scoped to the verified account for resumable uploads.
     device_id        TEXT,
+    firebase_uid     TEXT,
     email            TEXT COLLATE NOCASE,
     handle           TEXT,
     handle_platform  TEXT,
@@ -200,6 +198,11 @@ def init(path: Path) -> None:
         }
         if "instagram_igsid" not in contributor_columns:
             conn.execute("ALTER TABLE contributors ADD COLUMN instagram_igsid TEXT")
+        if "firebase_uid" not in contributor_columns:
+            conn.execute("ALTER TABLE contributors ADD COLUMN firebase_uid TEXT")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS contributors_firebase_uid ON contributors (firebase_uid)"
+        )
         clip_columns = {row["name"] for row in conn.execute("PRAGMA table_info(clips)")}
         for column in ("preview_key", "audio_key"):
             if column not in clip_columns:

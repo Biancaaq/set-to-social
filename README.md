@@ -39,7 +39,21 @@ in the local preview. The API still enforces staff authorization; dev is not an 
 - API docs: http://127.0.0.1:8001/docs
 
 Both servers bind to loopback. Local SQLite and uploads live in the git-ignored `backend/data/dev/`.
-A fresh database starts with the `#FestivalMainStage` event.
+A fresh database starts with the `#FestivalMainStage` event. Local development uses a separate
+loopback-only entry point and skips email confirmation; production always requires it.
+
+### Fan email verification in production
+
+On the Firebase project, keep Google sign-in enabled and enable **Email/Password → Email link
+(passwordless sign-in)** to accept non-Google addresses. Keep the public site's hostname in
+**Authentication → Settings → Authorized domains**. Use the existing Firebase Web API key on
+both the frontend and backend. Staff authentication remains Google-only.
+
+The upload page stays public, but only a verified Firebase email can start an upload. Fans who
+arrive directly type their Instagram username; signed Story invitations still prefill it.
+There is no code to send to the Instagram page. **My videos** lists and plays clips associated
+with the signed-in Firebase account. Legacy uploads without a verified owner are not assigned
+by username or by previously typed email.
 
 Production keeps its current settings and Firebase project. Vite builds still accept `VITE_*` settings from the root environment; never put secrets in variables with that prefix.
 

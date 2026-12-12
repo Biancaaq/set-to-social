@@ -7,12 +7,10 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, R
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
-from app import instagram_verification
 from app.config import InstagramSettings
 from app.instagram import (
     DEFAULT_REPLY,
     extract_story_mentions,
-    incoming_messages,
     process_story_mentions,
 )
 from app.instagram_tokens import (
@@ -24,7 +22,6 @@ from app.instagram_tokens import (
 from app.staff_auth import Db, StaffSession, require_internal_staff, require_owner
 
 router = APIRouter(prefix="/api")
-router.include_router(instagram_verification.router)
 
 
 def get_instagram_settings() -> InstagramSettings:
@@ -80,21 +77,6 @@ async def receive_instagram_webhook(
         raise HTTPException(
             status_code=400, detail="Webhook payload must be a JSON object"
         )
-
-    path = getattr(request.app.state, "db_path", None)
-    if path and settings.can_process_mentions:
-        for sender, message in incoming_messages(payload, settings.account_id):
-            value = message.get("text")
-            if isinstance(value, str) and len(value) <= 64:
-                phrase = value.strip().upper()
-                if instagram_verification.PHRASE.fullmatch(phrase):
-                    background_tasks.add_task(
-                        instagram_verification.reply_to_challenge,
-                        path,
-                        sender,
-                        phrase,
-                        settings,
-                    )
 
     events = extract_story_mentions(payload, settings.account_id)
     if events and settings.can_process_mentions:

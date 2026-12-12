@@ -24,15 +24,17 @@ import uuid
 from pathlib import PurePath
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, Field
 from starlette.requests import ClientDisconnect
 
-from app import media
+from app import media, my_uploads
 from app.db import get_db, now
 from app.routes.instagram import checked_invite
+from app.staff_auth import Identity
 from app.storage import LocalStorage
+from app.upload_auth import require_upload_email
 
 MAX_BYTES = 2 * 1024**3
 MIN_SECONDS = 5
@@ -153,7 +155,6 @@ class StartUpload(BaseModel):
     # Random and kept in the browser. It also guards resuming, so it must be unguessable.
     device_id: str = Field(pattern=r"^[A-Za-z0-9-]{16,64}$")
     instagram_invite: str | None = Field(default=None, max_length=2048)
-    email: EmailStr | None = None
     handle: str | None = Field(default=None, max_length=40)
     handle_platform: Literal["instagram", "tiktok"] | None = None
     consent: bool = False
@@ -165,7 +166,13 @@ class StartUpload(BaseModel):
 
 
 @router.post("/events/{hashtag}/clips", status_code=201)
-def start_upload(hashtag: str, body: StartUpload, conn: Db, request: Request) -> dict:
+def start_upload(
+    hashtag: str,
+    body: StartUpload,
+    conn: Db,
+    request: Request,
+    identity: Annotated[Identity | None, Depends(require_upload_email)],
+) -> dict:
     event = find_event(conn, hashtag)
     if event["status"] != "open":
         raise reject("closed", "Uploads for this event are closed.", 409)
@@ -216,32 +223,38 @@ def start_upload(hashtag: str, body: StartUpload, conn: Db, request: Request) ->
         raise reject("duration", message)
 
     timestamp = now()
+    # Scope resumable uploads to the verified account as well as the browser.
+    device_id = (
+        hash_token(f"{identity.uid}:{body.device_id}") if identity else body.device_id
+    )
     contributor_id = conn.execute(
         """
         INSERT INTO contributors
             (event_id, device_id, email, handle, handle_platform,
-             consent_version, consented_at, created_at, instagram_igsid)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+             consent_version, consented_at, created_at, instagram_igsid, firebase_uid)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (event_id, device_id) DO UPDATE SET
             -- Leaving something out later doesn't erase what was given earlier.
             email = COALESCE(excluded.email, email),
             handle = excluded.handle,
             handle_platform = excluded.handle_platform,
             instagram_igsid = excluded.instagram_igsid,
+            firebase_uid = excluded.firebase_uid,
             consent_version = COALESCE(excluded.consent_version, consent_version),
             consented_at = COALESCE(excluded.consented_at, consented_at)
         RETURNING id
         """,
         (
             event["id"],
-            body.device_id,
-            body.email,
+            device_id,
+            identity.email if identity else None,
             handle,
             "instagram",
             CONSENT_VERSION,
             timestamp,
             timestamp,
             igsid,
+            identity.uid if identity else None,
         ),
     ).fetchone()[0]
 
@@ -317,15 +330,25 @@ def preview(
     conn: Db,
     request: Request,
     authorization: Annotated[str | None, Header()] = None,
+    session: Annotated[str | None, Cookie(alias=my_uploads.COOKIE)] = None,
 ) -> FileResponse:
-    """The compressed copy, for the fan to watch what they sent."""
-    clip = authorized_clip(conn, clip_id, authorization)
-    if not clip["preview_key"]:
-        raise HTTPException(
-            404, detail={"message": "The compressed copy isn't ready yet."}
-        )
+    """A capability for an upload preview, or account-owned playback."""
+    if authorization:
+        clip = authorized_clip(conn, clip_id, authorization)
+        if not clip["preview_key"]:
+            raise HTTPException(
+                404, detail={"message": "The compressed copy isn't ready yet."}
+            )
+        key = clip["preview_key"]
+    else:
+        clip = my_uploads.owned_video(conn, clip_id, session)
+        key = clip["preview_key"] or clip["storage_key"]
+    store = storage(request)
+    if not store.path(key).is_file():
+        raise HTTPException(404, detail={"message": "Video not found."})
+    mime = "video/quicktime" if key.lower().endswith(".mov") else "video/mp4"
     return FileResponse(
-        storage(request).path(clip["preview_key"]), media_type="video/mp4"
+        store.path(key), media_type=mime, headers={"Cache-Control": "private, no-store"}
     )
 
 

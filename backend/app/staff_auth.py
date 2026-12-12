@@ -75,6 +75,10 @@ def reject_login() -> HTTPException:
 
 
 def verify_firebase(token: str) -> Identity:
+    return verify_firebase_identity(token, {"google.com"})
+
+
+def verify_firebase_identity(token: str, providers: set[str]) -> Identity:
     key = os.getenv("SETTOSOCIAL_FIREBASE_WEB_API_KEY", "").strip()
     if not key:
         raise failure(503, "Organizer sign-in is not configured.")
@@ -88,14 +92,14 @@ def verify_firebase(token: str) -> Identity:
         if (
             claims["aud"] != PROJECT
             or claims["iss"] != f"https://securetoken.google.com/{PROJECT}"
-            or claims["firebase"]["sign_in_provider"] != "google.com"
+            or claims["firebase"]["sign_in_provider"] not in providers
             or type(expires) is not int
             or expires <= time.time()
             or not isinstance(uid, str)
             or not 1 <= len(uid) <= 128
         ):
             raise ValueError
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError, RecursionError):
         raise reject_login() from None
     try:
         res = httpx.post(

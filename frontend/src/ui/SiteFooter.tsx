@@ -1,3 +1,4 @@
+import { localDev } from '../localDev'
 import { Link } from './router'
 import './siteFooter.css'
 
@@ -9,6 +10,7 @@ export function SiteFooter() {
       </Link>
       <nav aria-label="Footer">
         <Link to="/e/FestivalMainStage">Upload clips</Link>
+        {!localDev && <Link to="/my-videos">My videos</Link>}
         <Link to="/w/festival">Wrapped</Link>
         <Link to="/staff/footage">Footage</Link>
         <Link to="/staff/review">Review</Link>
