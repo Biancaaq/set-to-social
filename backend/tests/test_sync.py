@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from synth import SR, make_reference, phone_copy
 
+from app.compress import find_ffmpeg
 from app.sync import (
     Reference,
     SyncConfig,
@@ -126,7 +127,8 @@ def test_nudge_is_added_and_limited_to_200_ms() -> None:
 
 # --- the real file path: MP4 with AAC audio, decoded through ffmpeg ---
 
-needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="no ffmpeg")
+FFMPEG = find_ffmpeg()
+needs_ffmpeg = pytest.mark.skipif(FFMPEG is None, reason="no ffmpeg")
 
 
 def write_wav(path, samples: np.ndarray) -> None:
@@ -146,7 +148,7 @@ def test_mp4_with_aac_audio_keeps_its_timing(reference: Reference, tmp_path) -> 
     write_wav(wav, phone_copy(reference.samples, start, 30, snr_db=10))
     subprocess.run(
         [
-            "ffmpeg", "-v", "error", "-y",
+            FFMPEG, "-v", "error", "-y",
             "-f", "lavfi", "-i", "color=c=black:s=320x240:r=30:d=30",
             "-i", str(wav),
             "-c:v", "libx264", "-pix_fmt", "yuv420p",
@@ -171,7 +173,7 @@ def test_file_without_audio_is_a_clear_error(tmp_path) -> None:
     mp4 = tmp_path / "silent.mp4"
     subprocess.run(
         [
-            "ffmpeg",
+            FFMPEG,
             "-v",
             "error",
             "-y",
@@ -192,7 +194,8 @@ def test_missing_ffmpeg_is_a_clear_error(monkeypatch, tmp_path) -> None:
     from app.sync import AudioDecodeError
 
     monkeypatch.delenv("FFMPEG_BIN", raising=False)
-    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    monkeypatch.delenv("SETTOSOCIAL_FFMPEG", raising=False)
+    monkeypatch.setattr(shutil, "which", lambda *_args, **_kwargs: None)
 
     with pytest.raises(AudioDecodeError, match="ffmpeg not found"):
         load_audio(tmp_path / "x.mp4")

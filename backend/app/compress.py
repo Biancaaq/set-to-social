@@ -101,9 +101,11 @@ def compress(
         result = run(
             [
                 *base,
-                *["-map", "0:v:0", "-map", "0:a:0?", "-vf", SCALE],
                 # A constant 30 fps. Frames are repeated or dropped, never retimed, so
-                # time t in the copy is time t in the original (spec II-3).
+                # time t in the copy is time t in the original (spec II-3). The fps
+                # filter is explicit because "-r 30 -fps_mode cfr" alone shifted the
+                # picture of a variable frame rate phone clip by two frames.
+                *["-map", "0:v:0", "-map", "0:a:0?", "-vf", f"fps=30,{SCALE}"],
                 *["-r", "30", "-fps_mode", "cfr"],
                 *encoder,
                 *["-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart"],

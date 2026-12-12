@@ -23,3 +23,26 @@
   color: var(--yellow);
   font-size: 0.8rem;
 }
+
+.invite {
+  color-scheme: light;
+  max-width: 24rem;
+  margin: 12vh auto;
+  padding: clamp(1.25rem, 5vw, 3rem);
+  background: #f5f4ff;
+  color: #221941;
+  border-radius: 1.5rem;
+  line-height: 1.5;
+}
+.invite strong { color: #5934bd; }
+.invite h1 { line-height: 1.1; letter-spacing: -.04em; }
+.invite label { display: block; margin-top: 2rem; font-weight: 600; }
+.invite input {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: .5rem;
+  border: 1px solid #c9c1e0;
+  border-radius: .75rem;
+  padding: .8rem;
+  font: inherit;
+}

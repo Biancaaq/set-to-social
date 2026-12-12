@@ -3,8 +3,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app import db, uploads
+from app.routes.instagram import router as instagram_router
 from app.settings import data_dir
 from app.storage import LocalStorage
+from app.sync.routes import router as sync_router
 from app.worker import Worker
 
 
@@ -22,7 +24,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="set-to-social", lifespan=lifespan)
+app.include_router(sync_router)
 app.include_router(uploads.router)
+app.include_router(instagram_router)
 
 
 @app.get("/api/health")

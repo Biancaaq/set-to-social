@@ -5,9 +5,11 @@ description = "set-to-social API"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi[standard]>=0.168.0",
+    "httpx",
     "librosa>=1.0",
     "numpy>=2.5.5",
     "opencv-python-headless>=5.1.0.95",
+    "python-dotenv",
     "scipy>=1.18.1",
     "soundfile>=0.14.0",
 ]

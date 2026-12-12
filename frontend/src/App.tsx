@@ -6,12 +6,16 @@ import { SiteHeader } from './ui/SiteHeader'
 import { usePath } from './ui/navigation'
 import UploadPage from './upload/UploadPage'
 
+const SyncPage = lazy(() => import('./sync/SyncPage'))
 const StaffHub = lazy(() => import('./staff/StaffHub'))
 const Footage = lazy(() => import('./staff/Footage'))
 const Review = lazy(() => import('./staff/Review'))
 const Wrapped = lazy(() => import('./wrapped/Wrapped'))
 
 function Screen({ path }: { path: string }) {
+  // Preserve the main-branch staff sync screen inside the redesigned router.
+  const sync = path.match(/^\/e\/([^/]+)\/sync\/?$/)
+  if (sync) return <SyncPage hashtag={decodeURIComponent(sync[1])} />
   // The fan upload page is /e/<hashtag>, the link behind each event's QR code.
   const upload = path.match(/^\/e\/([^/]+)\/?$/)
   if (upload) return <UploadPage hashtag={decodeURIComponent(upload[1])} />
