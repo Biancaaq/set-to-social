@@ -1,5 +1,7 @@
 """Synthetic audio for sync tests: a music-like reference and a degraded phone copy."""
 
+import wave
+
 import numpy as np
 from scipy import signal
 
@@ -55,3 +57,11 @@ def phone_copy(
     seg = seg + noise * np.sqrt(np.mean(seg**2) / 10 ** (snr_db / 10))
     seg = np.tanh(2.0 * seg / np.abs(seg).max())
     return seg.astype(np.float32)
+
+
+def write_wav(path, samples: np.ndarray) -> None:
+    with wave.open(str(path), "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(SR)
+        f.writeframes((np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes())

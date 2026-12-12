@@ -1,10 +1,9 @@
 import shutil
 import subprocess
-import wave
 
 import numpy as np
 import pytest
-from synth import SR, make_reference, phone_copy
+from synth import SR, make_reference, phone_copy, write_wav
 
 from app.compress import find_ffmpeg
 from app.sync import (
@@ -129,14 +128,6 @@ def test_nudge_is_added_and_limited_to_200_ms() -> None:
 
 FFMPEG = find_ffmpeg()
 needs_ffmpeg = pytest.mark.skipif(FFMPEG is None, reason="no ffmpeg")
-
-
-def write_wav(path, samples: np.ndarray) -> None:
-    with wave.open(str(path), "wb") as f:
-        f.setnchannels(1)
-        f.setsampwidth(2)
-        f.setframerate(SR)
-        f.writeframes((np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes())
 
 
 @needs_ffmpeg
