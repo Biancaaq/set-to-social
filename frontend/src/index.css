@@ -7,3 +7,9 @@ body {
   margin: 0;
   padding: 2rem;
 }
+
+@media (max-width: 600px) {
+  body {
+    padding: 1rem;
+  }
+}
