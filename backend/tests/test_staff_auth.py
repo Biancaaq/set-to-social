@@ -263,3 +263,19 @@ def test_suspend_restore_and_remove_revoke_sessions_and_allow_explicit_regrant(
     use(None)
     assert login(client, VISITOR).json()["role"] == "user"
     assert client.get("/api/admin/overview").status_code == 200
+
+
+def test_instagram_access_and_reply_editing(client: TestClient, firebase):
+    endpoint = "/api/admin/instagram"
+    assert client.get(endpoint).status_code == 401
+    login(client, VISITOR)
+    assert client.get(endpoint).status_code == 403
+    assert client.put(endpoint, json={"message": "Hello"}).status_code == 403
+
+    login(client, OWNER)
+    assert client.put(endpoint, json={"message": "   "}).status_code == 422
+    assert (
+        client.put(endpoint, json={"message": "Thanks for your Story!"}).status_code
+        == 200
+    )
+    assert client.get(endpoint).json()["message"] == "Thanks for your Story!"
