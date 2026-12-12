@@ -30,6 +30,44 @@ Each upload gets a compressed copy (540p, 30 fps, about 1 Mbit/s) made with
 `ffmpeg` on your PATH, or set `SETTOSOCIAL_FFMPEG` to its full path. Without it, uploads
 still work, and their copies are made once ffmpeg is there and the API restarts.
 
+### Admin dashboard
+
+http://localhost:5173/admin lists every uploaded clip and makes the event's video from them,
+with the finished video at the top. It has no sign-in by default, so anyone who can reach
+the server can see every clip. Set `SETTOSOCIAL_ADMIN_KEY` to require that key.
+
+A video needs at least two processed clips (from two different people once sync exists). Audio sync isn't built yet
+(`backend/app/pipeline/sync.py` is a placeholder), so every clip is placed at the start of
+the music and the longest clip's sound is used: the angles won't line up in time.
+
+#### Choosing the segments
+
+"Create clip" makes the video by itself. The other two buttons stop after the planner has
+found more camera segments than the video needs (up to 3 for each of its slots, the stretches
+between two cuts), and let you decide which go in:
+
+- **Choose the segments** (manual): every slot with its segments as small looping previews.
+  Choose one per slot, or reject the ones you don't want.
+- **Mix: swipe through segments**: one short segment at a time, playing, as a stack of cards.
+  Swipe or drag right (or the Keep button, or the right arrow key) to keep it for its slot,
+  left (Reject, left arrow) to reject it. Backspace or Z undoes the last choice. A bar shows how
+  many of the video's slots are chosen. A kept segment skips the slot's other segments, and the
+  last option left for a slot can't be rejected.
+
+You can switch between the two while choosing. Every decision is saved at once, so reloading the
+page keeps them. "Make the video" then renders the saved choice, the same way for both modes:
+
+- Only one segment can be kept for a slot (choosing another one replaces it).
+- A slot you leave open gets the best segment you haven't rejected (the automatic pick if allowed),
+  so choosing nothing gives the automatic video. The page says which slots will be filled that way.
+- A slot whose segments were all rejected can't be made: take one rejection back.
+- Cuts stay on the music's beats, whatever you choose. If neighboring slots end up on the same
+  camera they become one shot (except at a drop), and the sound is the same as the automatic video's.
+- If making the video fails, "Choose again" reopens the choice with your decisions kept, so you can
+  change something or just press "Make the video" again. It is offered only while that video is the
+  newest one and its segments were found. If a chosen clip is gone, the same error shows again.
+- Starting a new clip, or "Discard", drops the segments you were choosing from.
+
 The page should show `API: ok`. Stop both servers with Ctrl+C.
 
 ## Commands (from the repo root)

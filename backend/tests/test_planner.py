@@ -4,7 +4,7 @@ import time
 import pytest
 
 from app.pipeline.models import Moment
-from app.pipeline.planner import build_plan
+from app.pipeline.planner import SURPLUS_PER_SLOT, build_plan, segments_from_picks
 from tests.builders import GOOD, make_analysis, make_clip, make_event, make_music, song
 
 MOMENT = {
@@ -391,3 +391,106 @@ def test_planning_is_fast():
     start = time.perf_counter()
     plan(clips, music, moment(end=38.0, drop=16.0))
     assert time.perf_counter() - start < 2.0
+
+
+def by_slot(result):
+    slots: dict[int, list] = {}
+    for c in result.candidates:
+        slots.setdefault(c.slot, []).append(c)
+    return [slots[k] for k in sorted(slots)]
+
+
+def test_surplus_offers_several_cameras_per_slot():
+    clips = cameras(5)
+    result, _ = plan(clips)
+    slots = by_slot(result)
+    assert [c[0].slot for c in slots] == list(range(len(slots)))
+    for k, options in enumerate(slots):
+        assert len(options) == SURPLUS_PER_SLOT  # five cameras cover every slot
+        assert len({c.clip_id for c in options}) == len(options)
+        assert options[0].suggested and not any(c.suggested for c in options[1:])
+        assert [c.score for c in options[1:]] == sorted(
+            (c.score for c in options[1:]), reverse=True
+        )
+        first = options[0]
+        assert all((c.start, c.end) == (first.start, first.end) for c in options)
+        assert all(
+            covers(next(x for x in clips if x.id == c.clip_id), c.start, c.end)
+            for c in options
+        )
+    # the slots tile the moment, and more segments are offered than the edit needs
+    assert slots[0][0].start == result.moment.start
+    assert slots[-1][0].end == result.moment.end
+    assert len(result.candidates) > len(slots)
+
+
+def test_surplus_degrades_with_little_footage():
+    one, _ = plan(cameras(1))
+    assert all(len(options) == 1 for options in by_slot(one))
+    two, _ = plan(cameras(2))
+    assert {len(options) for options in by_slot(two)} == {2}
+    # a camera that covers only part of the moment is offered only where it covers
+    clips = [
+        make_clip("a", "pa", 0.0, 60.0),
+        make_clip("b", "pb", 0.0, 60.0),
+        make_clip("late", "pl", 20.0, 60.0),
+    ]
+    result, _ = plan(clips)
+    counts = {c.slot: 0 for c in result.candidates}
+    for c in result.candidates:
+        counts[c.slot] += c.clip_id == "late"
+    assert 0 < sum(counts.values()) < len(counts)
+    assert all(c.start >= 20.0 for c in result.candidates if c.clip_id == "late")
+
+
+def test_surplus_can_be_turned_down():
+    event = make_event(cameras(5))
+    analyses = {c.id: make_analysis(c) for c in event.clips}
+    result = build_plan(event, make_music(), analyses, moment(), surplus=1)
+    assert all(len(options) == 1 for options in by_slot(result))
+
+
+def test_bad_cameras_are_not_offered_while_others_cover():
+    clips = cameras(4)
+    analyses = {c.id: make_analysis(c) for c in clips}
+    analyses["c0"] = make_analysis(clips[0], scores={**GOOD, "exposure": 0.0})
+    result = build_plan(make_event(clips), make_music(), analyses, moment())
+    assert "c0" not in {c.clip_id for c in result.candidates}
+
+
+def test_automatic_picks_rebuild_the_automatic_plan():
+    result, _ = plan(cameras(5), make_music(drops=[6]), moment(drop=12.0))
+    picks = [options[0] for options in by_slot(result)]
+    rebuilt = segments_from_picks(picks)
+    assert [(s.clip_id, s.start, s.end, s.transition) for s in rebuilt] == [
+        (s.clip_id, s.start, s.end, s.transition) for s in result.segments
+    ]
+
+
+def test_other_picks_keep_the_cuts_and_coverage():
+    music = make_music(drops=[6])
+    result, event = plan(cameras(5), music, moment(drop=12.0))
+    for choose in (lambda o: o[-1], lambda o: o[min(1, len(o) - 1)]):
+        segments = segments_from_picks([choose(o) for o in by_slot(result)])
+        check_invariants(result.model_copy(update={"segments": segments}), event, music)
+        assert segments[0].start == result.moment.start
+
+
+def test_the_same_camera_in_neighbor_slots_is_merged_except_at_a_drop():
+    result, _ = plan(cameras(5), make_music(drops=[6]), moment(drop=12.0))
+    slots = by_slot(result)
+    same = [next(c for c in o if c.clip_id == "c0") for o in slots]
+    segments = segments_from_picks(same)
+    drops = [s.start for s in segments[1:]]
+    assert all(s.clip_id == "c0" for s in segments)
+    assert 12.0 in drops  # the drop stays a cut, nothing else does
+    assert len(segments) == 1 + sum(c.is_drop for c in same[1:])
+
+
+def test_picks_need_every_slot():
+    result, _ = plan(cameras(3))
+    picks = [options[0] for options in by_slot(result)]
+    with pytest.raises(ValueError, match="every slot"):
+        segments_from_picks(picks[1:])
+    with pytest.raises(ValueError, match="every slot"):
+        segments_from_picks([picks[0], *picks[2:]])

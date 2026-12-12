@@ -125,6 +125,12 @@ mood) with a beam search. Looking ahead avoids spending the best camera right be
 - Violent shaking (stability near 0) is a soft penalty on the window, not a ban: handheld footage stays usable.
 - Clips under the confidence limit are never used.
 
+**Surplus for staff.** Besides the automatic pick, every slot (the stretch between two cuts) lists up to
+`SURPLUS_PER_SLOT` (3) cameras that cover it, best score first and without black or blurred ones while
+others cover it, as `EditPlan.candidates`. Fewer when fewer cameras cover that slot. Staff can choose one per
+slot (`segments_from_picks`): the cuts, transitions and the half-transition coverage stay those of the slot,
+and neighbors on the same camera are merged except at a drop. A video that fails while rendering a choice returns to review (`POST /renders/{id}/retry`) with its decisions kept. See the admin flow in the README.
+
 **Transitions.** Energetic: hard cuts, with a flash, zoom or whip on a drop (in turn by drop order in the event). Calm: crossfades. No
 transition is longer than half of its shortest neighbor.
 

@@ -6,6 +6,7 @@ import { SiteHeader } from './ui/SiteHeader'
 import { usePath } from './ui/navigation'
 import UploadPage from './upload/UploadPage'
 
+const AdminPage = lazy(() => import('./admin/AdminPage'))
 const SyncPage = lazy(() => import('./sync/SyncPage'))
 const StaffHub = lazy(() => import('./staff/StaffHub'))
 const Footage = lazy(() => import('./staff/Footage'))
@@ -19,6 +20,7 @@ function Screen({ path }: { path: string }) {
   // The fan upload page is /e/<hashtag>, the link behind each event's QR code.
   const upload = path.match(/^\/e\/([^/]+)\/?$/)
   if (upload) return <UploadPage hashtag={decodeURIComponent(upload[1])} />
+  if (/^\/admin\/?$/.test(path)) return <AdminPage />
   if (/^\/staff\/footage\/?$/.test(path)) return <Footage />
   if (/^\/staff\/review\/?$/.test(path)) return <Review />
   if (/^\/staff\/?$/.test(path)) return <StaffHub />
