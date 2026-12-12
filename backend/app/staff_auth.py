@@ -254,8 +254,12 @@ class Grant(BaseModel):
 
 @router.get("/access", dependencies=[Depends(require_owner)])
 def access(conn: Db) -> dict:
+    owner_emails = owners()
     rows = conn.execute("SELECT email, role FROM staff_grants ORDER BY email")
-    return {"people": [dict(row) for row in rows if row["email"] not in owners()]}
+    return {
+        "owners": sorted(owner_emails),
+        "people": [dict(row) for row in rows if row["email"] not in owner_emails],
+    }
 
 
 @router.post("/access", dependencies=[Depends(require_owner)])

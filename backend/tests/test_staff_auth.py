@@ -103,9 +103,9 @@ def test_owner_can_grant_or_downgrade_and_only_owner_can_write(
         ).status_code
         == 200
     )
-    assert client.get("/api/admin/access").json()["people"] == [
-        {"email": VISITOR, "role": "admin"}
-    ]
+    roster = client.get("/api/admin/access").json()
+    assert roster["owners"] == sorted(SETUP_OWNERS.split(","))
+    assert roster["people"] == [{"email": VISITOR, "role": "admin"}]
     owner_cookie = client.cookies.get(staff_auth.COOKIE)
     # A separate browser keeps its own session. For this fixture, remove its cookie
     # before signing in as the other test account.
