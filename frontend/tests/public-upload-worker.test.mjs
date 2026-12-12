@@ -89,3 +89,61 @@ test('fan video session cookies are scoped to the listing and playable clips', a
   assert.equal(calls[2][0], null)
   assert.equal((await send('/api/events/me/clips', 'DELETE', headers)).status, 200)
 })
+
+
+test('public replay forwards only the allowlisted reads and strips all cookies', async (t) => {
+  const calls = []
+  const replayClip = '/api/replay/clips/' + 'a'.repeat(32) + '/video'
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    assert.equal(opts.headers.get('Cookie'), null)
+    calls.push([new URL(url).pathname, opts.headers.get('Range')])
+    return Response.json({}, { headers: { 'Set-Cookie': 'backend=private' } })
+  })
+  const paths = ['/api/replay/events', '/api/replay/events/Festival-Main_1', '/api/replay/events/%23Festival-Main_1', replayClip]
+  assert.equal((await send(paths[0], 'GET')).status, 200)
+  for (const path of paths.slice(1)) {
+    const response = await send(path, 'GET', {
+      Cookie: '__Secure-ssc_staff=' + 's'.repeat(43) + '; __Secure-ssc_fan_video=' + 'f'.repeat(43),
+      Range: 'bytes=0-31',
+    })
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('Set-Cookie'), null)
+  }
+  assert.deepEqual(calls, paths.map((path, i) => [path, i ? 'bytes=0-31' : null]))
+  assert.equal((await send(paths[0], 'POST')).status, 404)
+  assert.equal((await send('/api/replay/events/a%2Fb', 'GET')).status, 404)
+  assert.equal((await send('/api/replay/clips/not-a-clip/video', 'GET')).status, 404)
+  assert.equal((await send(paths[0], 'GET', { Origin: 'https://other.example' })).status, 403)
+  assert.equal(calls.length, 4)
+})
+
+test('staff Replay and Sync forward only the staff cookie and preserve backend auth decisions', async (t) => {
+  const cookie = '__Secure-ssc_staff=' + 's'.repeat(43)
+  const incoming = 'unrelated=secret; ' + cookie + '; __Secure-ssc_fan_video=' + 'f'.repeat(43)
+  const replay = '/api/admin/replay/events/%23Main-Stage_1'
+  const sync = '/api/admin/sync/events/%23Main-Stage_1'
+  const syncClip = '/api/admin/sync/clips/' + 'a'.repeat(32)
+  const cases = [
+    ['GET', replay], ['POST', replay + '/build'], ['POST', replay + '/segments'],
+    ['PUT', replay + '/published'], ['PUT', '/api/admin/replay/segments/42'],
+    ['DELETE', '/api/admin/replay/segments/42'], ['GET', sync + '/status'], ['GET', sync + '/results'],
+    ['POST', sync + '/run'], ['PUT', sync + '/reference'], ['DELETE', sync + '/reference'],
+    ['POST', sync + '/groups/1/export'], ['PUT', syncClip + '/nudge'], ['GET', syncClip + '/preview'],
+  ]
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    const value = opts.headers.get('Cookie')
+    calls.push([opts.method, new URL(url).pathname, value])
+    return Response.json({}, { status: value === cookie ? 200 : 401 })
+  })
+  for (const [method, path] of cases) {
+    assert.equal((await send(path, method)).status, 401)
+    assert.equal((await send(path, method, { Cookie: incoming, Origin: site })).status, 200)
+  }
+  assert.deepEqual(calls, cases.flatMap(([method, path]) => [[method, path, null], [method, path, cookie]]))
+  assert.equal((await send(sync + '/run', 'GET')).status, 404)
+  assert.equal((await send(replay + '/published', 'POST')).status, 404)
+  assert.equal((await send('/api/admin/replay/segments/nope', 'DELETE')).status, 404)
+  assert.equal((await send(sync + '/run', 'POST', { Cookie: incoming, Origin: 'https://other.example' })).status, 403)
+  assert.equal(calls.length, cases.length * 2)
+})
