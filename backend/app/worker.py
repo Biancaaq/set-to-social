@@ -1,16 +1,17 @@
 """The one background worker the spec's demo uses for processing (section 7).
 
-It takes finished uploads from the database one at a time, so the database is the
+It takes finished uploads, then requested videos, from the database one at a time, so the database is the
 queue: work survives a restart, and a clip caught halfway is simply done again.
 """
 
+import json
 import logging
 import subprocess
 import threading
 from contextlib import closing
 from pathlib import Path
 
-from app import compress
+from app import compress, edit
 from app.db import connect, now
 from app.storage import LocalStorage
 
@@ -24,11 +25,17 @@ class Worker:
         storage: LocalStorage,
         find_ffmpeg=compress.find_ffmpeg,
         run: compress.Runner = subprocess.run,
+        make_video=edit.make_video,
+        plan_video=edit.plan_video,
+        render_chosen=edit.render_chosen,
     ) -> None:
         self.db_path = db_path
         self.storage = storage
         self.find_ffmpeg = find_ffmpeg
         self.run = run
+        self.make_video = make_video
+        self.plan_video = plan_video
+        self.render_chosen = render_chosen
         self._wake = threading.Event()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -39,6 +46,9 @@ class Worker:
             # A clip that was compressing when the server stopped starts again.
             conn.execute(
                 "UPDATE clips SET status = 'uploaded' WHERE status = 'compressing'"
+            )
+            conn.execute(
+                "UPDATE renders SET status = 'queued' WHERE status = 'running'"
             )
             conn.commit()
         self._thread = threading.Thread(target=self._loop, name="worker", daemon=True)
@@ -66,7 +76,10 @@ class Worker:
                 self._wake.clear()
 
     def process_one(self) -> bool:
-        """Compresses the oldest waiting clip. Returns False when there was nothing to do."""
+        """Does the oldest waiting job: a compressed copy, else a video.
+
+        Returns False when there was nothing to do.
+        """
         ffmpeg = self.find_ffmpeg()
         if ffmpeg is None:
             # Clips wait. ffmpeg is looked for again on every pass, so installing it is
@@ -88,7 +101,7 @@ class Worker:
                 "SELECT * FROM clips WHERE status = 'uploaded' ORDER BY updated_at LIMIT 1"
             ).fetchone()
             if clip is None:
-                return False
+                return self.render_one(conn)
             # Take the clip only if it's still waiting, so two API processes (say, an
             # old dev server left running) never compress the same clip.
             taken = conn.execute(
@@ -136,3 +149,115 @@ class Worker:
             )
             conn.commit()
         return True
+
+    def render_one(self, conn) -> bool:
+        """Makes the oldest requested video. Returns False when none is waiting."""
+        job = conn.execute(
+            "SELECT * FROM renders WHERE status = 'queued' ORDER BY id LIMIT 1"
+        ).fetchone()
+        if job is None:
+            return False
+        taken = conn.execute(
+            "UPDATE renders SET status = 'running' WHERE id = ? AND status = 'queued'",
+            (job["id"],),
+        ).rowcount
+        conn.commit()
+        if not taken:
+            return True
+
+        def stage(text: str) -> None:
+            conn.execute("UPDATE renders SET stage = ? WHERE id = ?", (text, job["id"]))
+            conn.commit()
+
+        key = f"{job['event_id']}/renders/{job['id']}/video.mp4"
+        folder = self.storage.path(key).parent
+        try:
+            event = conn.execute(
+                "SELECT * FROM events WHERE id = ?", (job["event_id"],)
+            ).fetchone()
+            rows = edit.ready_clips(conn, job["event_id"])
+            if job["mode"] == "auto":
+                details = self.make_video(event, rows, self.storage, folder, stage)
+            elif job["plan"] is None:
+                self.save_plan(
+                    conn,
+                    job["id"],
+                    self.plan_video(event, rows, self.storage, folder, stage),
+                )
+                return True
+            else:
+                details = self.render_selection(conn, job, event, rows, folder, stage)
+        except Exception as e:  # staff must see why, whatever it was
+            log.warning("Making video %s failed", job["id"], exc_info=True)
+            message = (
+                str(e)
+                if isinstance(e, edit.CannotMakeVideo | edit.SelectionError)
+                else f"Couldn't make the video: {e}"
+            )
+            conn.execute(
+                """
+                UPDATE renders SET status = 'failed', stage = NULL, error = ?,
+                    finished_at = ?
+                WHERE id = ?
+                """,
+                (message, now(), job["id"]),
+            )
+        else:
+            conn.execute(
+                """
+                UPDATE renders SET status = 'done', stage = NULL, video_key = ?,
+                    details = ?, finished_at = ?
+                WHERE id = ?
+                """,
+                (key, json.dumps(details), now(), job["id"]),
+            )
+        conn.commit()
+        return True
+
+    def save_plan(self, conn, render_id: int, planned: dict) -> None:
+        """Keeps the segments to choose from and waits for staff (status 'review').
+
+        Done again from scratch if the server stopped halfway, so old rows are cleared.
+        """
+        conn.execute("DELETE FROM candidates WHERE render_id = ?", (render_id,))
+        conn.executemany(
+            """
+            INSERT INTO candidates (render_id, slot, clip_id, contributor, start_s, end_s,
+                clip_start_s, clip_end_s, crop_x, transition, is_drop, score, reasons,
+                suggested)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (
+                    render_id, c["slot"], c["clip_id"], c["contributor"], c["start"],
+                    c["end"], c["clip_start"], c["clip_end"], c["crop_x"],
+                    json.dumps(c["transition"]), int(c["is_drop"]), c["score"],
+                    json.dumps(c["reasons"]), int(c["suggested"]),
+                )
+                for c in planned["candidates"]
+            ],
+        )  # fmt: skip
+        plan = {k: planned[k] for k in ("reference_clip", "moment", "slots")}
+        conn.execute(
+            "UPDATE renders SET status = 'review', stage = NULL, plan = ? WHERE id = ?",
+            (json.dumps(plan), render_id),
+        )
+        conn.commit()
+
+    def render_selection(self, conn, job, event, rows, folder, stage) -> dict:
+        """Renders the segments staff chose (and the automatic pick for slots they left)."""
+        candidates = conn.execute(
+            "SELECT * FROM candidates WHERE render_id = ? ORDER BY slot, id",
+            (job["id"],),
+        ).fetchall()
+        chosen, _ = edit.resolve(candidates)
+        return self.render_chosen(
+            event,
+            rows,
+            self.storage,
+            folder,
+            stage,
+            json.loads(job["plan"]),
+            [edit.candidate(r) for r in chosen],
+            job["mode"],
+        )

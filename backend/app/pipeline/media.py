@@ -13,6 +13,8 @@ from pathlib import Path
 
 import numpy as np
 
+from app.compress import find_ffmpeg
+
 PROXY_SHORT_SIDE = 540
 PROXY_FPS = 30
 HDR_TRANSFERS = {"smpte2084", "arib-std-b67"}
@@ -60,11 +62,22 @@ class VideoInfo:
         return self.transfer in HDR_TRANSFERS
 
 
+def executable(binary: str) -> str:
+    """The same ffmpeg the compressed copies are made with, and the ffprobe beside it."""
+    ffmpeg = find_ffmpeg()
+    if ffmpeg is None:
+        return binary
+    if binary == "ffmpeg":
+        return ffmpeg
+    beside = Path(ffmpeg).with_name(binary + Path(ffmpeg).suffix)
+    return str(beside) if beside.is_file() else binary
+
+
 def run(
     cmd: list[str], *, binary: str = "ffmpeg", loglevel: str = "error"
 ) -> subprocess.CompletedProcess:
     """Run ffmpeg/ffprobe without a shell; on failure raise with the useful stderr lines."""
-    full = [binary, "-hide_banner", "-loglevel", loglevel, *cmd]
+    full = [executable(binary), "-hide_banner", "-loglevel", loglevel, *cmd]
     if binary == "ffmpeg":
         full[1:1] = ["-y", "-nostdin"]
     try:

@@ -143,12 +143,32 @@ class Segment(BaseModel):
     reasons: list[str] = []
 
 
+class Candidate(BaseModel):
+    """One camera that could film one slot of the edit. A slot is a stretch between two
+    cuts the planner chose, so the edit needs exactly one candidate per slot."""
+
+    slot: int
+    clip_id: str
+    contributor: str
+    start: float = Field(description="timeline time, on a beat")
+    end: float = Field(description="timeline time, on a beat")
+    crop_x: float = Field(0.5, ge=0, le=1)
+    transition: Transition = Transition()
+    is_drop: bool = False
+    score: float
+    reasons: list[str] = []
+    suggested: bool = Field(False, description="the camera the automatic edit uses")
+
+
 class EditPlan(BaseModel):
     """Everything the render needs besides the event's files."""
 
     moment: Moment
     segments: list[Segment]
     caption: str
+    candidates: list[Candidate] = Field(
+        [], description="the cameras that could film each slot, best first"
+    )
 
 
 # V table of the spec. 0 = ignored, 3 = strong. A new condition = a scorer + a line here.

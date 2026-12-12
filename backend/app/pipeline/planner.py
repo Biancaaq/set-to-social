@@ -12,6 +12,7 @@ import numpy as np
 from app.pipeline.models import (
     MIN_SYNC_CONFIDENCE,
     WEIGHTS,
+    Candidate,
     ClipAnalysis,
     EditPlan,
     Event,
@@ -57,6 +58,9 @@ AUTHOR_DECAY = 0.85  # per earlier use of the same person
 NEW_AUTHOR_BONUS = 0.05
 DROP_WEIGHT = 2.0  # the segment starting on a drop counts double
 BEAM_WIDTH = 12
+# Staff can choose between the cameras of a slot: up to this many are offered for each, the
+# automatic pick first. Fewer when fewer cameras cover that slot.
+SURPLUS_PER_SLOT = 3
 MAX_REASONS = 3
 REASON_MIN = 0.4  # a scorer must rate the segment at least this to be named
 EPS = 1e-6
@@ -134,8 +138,13 @@ def build_plan(
     music: MusicAnalysis,
     analyses: dict[str, ClipAnalysis],
     moment: Moment,
+    surplus: int = SURPLUS_PER_SLOT,
 ) -> EditPlan:
-    """Cut points, camera per cut, transitions and caption for one moment."""
+    """Cut points, camera per cut, transitions and caption for one moment.
+
+    `candidates` lists up to `surplus` cameras for every cut-to-cut slot, so staff can pick
+    among them (see segments_from_picks).
+    """
     clips = usable_clips(event, analyses)
     if not clips:
         raise ValueError(
@@ -158,11 +167,94 @@ def build_plan(
     options = _options(clips, windows, spans, transitions)
     choice = _beam(clips, options, is_drop)
     segments = _segments(clips, choice, spans, transitions, is_drop, moment.mood)
+    candidates = _candidates(
+        clips, options, choice, spans, transitions, is_drop, moment.mood, surplus
+    )
     return EditPlan(
         moment=moment,
         segments=segments,
-        caption=_caption(event, moment, segments, clips),
+        caption=caption(event, moment, segments, clips),
+        candidates=candidates,
     )
+
+
+def _candidates(
+    clips: list[SyncedClip],
+    options: list[list[Option]],
+    choice: list[Option],
+    spans: list[tuple[float, float]],
+    transitions: list[Transition],
+    is_drop: list[bool],
+    mood: Mood,
+    surplus: int,
+) -> list[Candidate]:
+    """Per slot the automatic pick, then the best of the other cameras, at most `surplus`.
+
+    Black or blurred cameras are left out when anything else covers the slot, as in _beam.
+    """
+    out = []
+    for k, opts in enumerate(options):
+        pool = [o for o in opts if not _gated(o)] or opts
+        others = sorted(
+            (o for o in pool if o.clip != choice[k].clip), key=lambda o: -o.score
+        )
+        for o in [choice[k], *others][: max(surplus, 1)]:
+            out.append(
+                Candidate(
+                    slot=k,
+                    clip_id=clips[o.clip].id,
+                    contributor=clips[o.clip].contributor,
+                    start=spans[k][0],
+                    end=spans[k][1],
+                    crop_x=float(np.median([w.crop_x for w, _ in o.windows])),
+                    transition=transitions[k],
+                    is_drop=is_drop[k],
+                    score=o.score,
+                    reasons=_reasons(o.windows, mood),
+                    suggested=o is choice[k],
+                )
+            )
+    return out
+
+
+def segments_from_picks(picks: list[Candidate]) -> list[Segment]:
+    """The segments of an edit made of one chosen candidate per slot, in slot order.
+
+    Whatever the choice, the cuts stay on the planner's beats and a transition keeps the
+    slot's camera coverage it was checked against. Neighbors on the same camera are merged
+    (except at a drop), as for the automatic plan, so nobody sees the same camera cut to
+    itself.
+    """
+    if [p.slot for p in picks] != list(range(len(picks))):
+        raise ValueError("a pick is needed for every slot, in order")
+    groups: list[list[Candidate]] = []
+    for pick in picks:
+        if groups and groups[-1][-1].clip_id == pick.clip_id and not pick.is_drop:
+            groups[-1].append(pick)
+        else:
+            groups.append([pick])
+    out = []
+    for g in groups:
+        reasons: list[str] = []
+        for p in g:
+            reasons += [r for r in p.reasons if r not in reasons]
+        out.append(
+            Segment(
+                clip_id=g[0].clip_id,
+                contributor=g[0].contributor,
+                start=g[0].start,
+                end=g[-1].end,
+                crop_x=float(np.median([p.crop_x for p in g])),
+                transition=g[0].transition,
+                score=float(
+                    np.average(
+                        [p.score for p in g], weights=[p.end - p.start for p in g]
+                    )
+                ),
+                reasons=reasons[:MAX_REASONS],
+            )
+        )
+    return out
 
 
 def _drop_indices(beats: list[float], music: MusicAnalysis, moment: Moment) -> set[int]:
@@ -408,7 +500,7 @@ def _reasons(used: list[tuple[TimedWindow, float]], mood: Mood) -> list[str]:
     return out[:MAX_REASONS]
 
 
-def _caption(
+def caption(
     event: Event, moment: Moment, segments: list[Segment], clips: list[SyncedClip]
 ) -> str:
     """Song and artist, credits in order of appearance, hashtag."""
