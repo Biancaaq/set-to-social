@@ -8,12 +8,24 @@ FastAPI backend (managed by [uv](https://docs.astral.sh/uv/)) and a React + Type
 - [Node.js](https://nodejs.org/) 22 LTS (20.19+ or 22.12+ also work), which includes npm
 - Git
 
-## Get started
+## Run locally on Windows
 
-```sh
+Open PowerShell in the project folder (the one containing `package.json`). If you have not cloned it yet:
+
+```powershell
 git clone https://github.com/Biancaaq/set-to-social.git
 cd set-to-social
+```
+
+Install dependencies on first setup, or after the lockfiles change:
+
+```powershell
 npm run setup
+```
+
+Once setup succeeds, start the frontend and API together:
+
+```powershell
 npm run dev
 ```
 
