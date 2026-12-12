@@ -1,11 +1,12 @@
 """Decode any media file (MP4, M4A, WAV, ...) to mono float32 samples with ffmpeg."""
 
 import os
-import shutil
 import subprocess
 from pathlib import Path
 
 import numpy as np
+
+from app.compress import find_ffmpeg
 
 SAMPLE_RATE = 16_000
 
@@ -15,10 +16,11 @@ class AudioDecodeError(RuntimeError):
 
 
 def _ffmpeg() -> str:
-    path = os.environ.get("FFMPEG_BIN") or shutil.which("ffmpeg")
+    # find_ffmpeg also honours SETTOSOCIAL_FFMPEG and reads the up-to-date Windows PATH.
+    path = os.environ.get("FFMPEG_BIN") or find_ffmpeg()
     if path is None:
         raise AudioDecodeError(
-            "ffmpeg not found. Install it, or set FFMPEG_BIN to its full path."
+            "ffmpeg not found. Install it, or set SETTOSOCIAL_FFMPEG to its full path."
         )
     return path
 

@@ -1,8 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
+import SyncPage from './sync/SyncPage'
 import UploadPage from './upload/UploadPage'
 
 // The fan upload page is /e/<hashtag>, the link behind each event's QR code.
 const uploadMatch = window.location.pathname.match(/^\/e\/([^/]+)\/?$/)
+// The staff screen for synced footage is /e/<hashtag>/sync.
+const syncMatch = window.location.pathname.match(/^\/e\/([^/]+)\/sync\/?$/)
 
 const GoogleSignIn = lazy(() => import('./GoogleSignIn').then((module) => ({ default: module.GoogleSignIn })))
 const googleConfigured = Boolean(
@@ -10,6 +13,7 @@ const googleConfigured = Boolean(
 )
 
 function App() {
+  if (syncMatch) return <SyncPage hashtag={decodeURIComponent(syncMatch[1])} />
   if (uploadMatch) return <UploadPage hashtag={decodeURIComponent(uploadMatch[1])} />
   return <Home />
 }
@@ -51,6 +55,9 @@ function Home() {
       <p>API: {status}</p>
       <p>
         <a href="/e/UntoldMainStage">Demo upload page</a>
+      </p>
+      <p>
+        <a href="/e/UntoldMainStage/sync">Synced footage</a>
       </p>
       {googleConfigured ? (
         <Suspense fallback={<p>Loading organizer sign-in…</p>}>
