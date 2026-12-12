@@ -335,7 +335,7 @@
   inset: 0;
   transform-style: preserve-3d;
   will-change: transform;
-  animation: ring 48s linear infinite;
+  animation: ring 20s linear infinite;
 }
 
 @keyframes ring {
@@ -917,13 +917,6 @@
   transition:
     transform 0.9s var(--ease-spring),
     scale 0.7s var(--ease-out);
-}
-
-@media (hover: hover) {
-  /* Stop the ring so a number can be read. */
-  .stats-view:hover .stats-ring {
-    animation-play-state: paused;
-  }
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
