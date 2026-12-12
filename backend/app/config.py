@@ -3,8 +3,6 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
-from dotenv import load_dotenv
-
 DEFAULT_GRAPH_API_VERSION = "v27.0"
 DEFAULT_APP_BASE_URL = "https://set-to-social.thrivesolution.ro"
 DEFAULT_INVITE_PATH = "/signup"
@@ -29,7 +27,6 @@ class InstagramSettings:
 
     @classmethod
     def from_env(cls) -> InstagramSettings:
-        load_dotenv()
         raw_ttl = os.getenv("INSTAGRAM_INVITE_TTL_SECONDS", "").strip()
         try:
             ttl = int(raw_ttl) if raw_ttl else DEFAULT_INVITE_TTL_SECONDS
