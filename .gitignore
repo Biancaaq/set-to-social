@@ -3,6 +3,9 @@ node_modules/
 .venv/
 dist/
 
+# Local database and uploaded videos
+backend/data/
+
 # Caches
 __pycache__/
 *.py[cod]

@@ -18,7 +18,17 @@ npm run dev
 ```
 
 - App: http://localhost:5173
+- Fan upload page for the demo event: http://localhost:5173/e/UntoldMainStage
 - API docs: http://127.0.0.1:8000/docs
+
+The API keeps its SQLite database and uploaded videos in `backend/data/` (git-ignored).
+Set `SETTOSOCIAL_DATA_DIR` to put them somewhere else. A new database starts with one
+demo event, `#UntoldMainStage`, until the event setup screen exists.
+
+Each upload gets a compressed copy (540p, 30 fps, about 1 Mbit/s) made with
+[ffmpeg](https://ffmpeg.org/download.html) by a background worker in the API. Put
+`ffmpeg` on your PATH, or set `SETTOSOCIAL_FFMPEG` to its full path. Without it, uploads
+still work, and their copies are made once ffmpeg is there and the API restarts.
 
 The page should show `API: ok`. Stop both servers with Ctrl+C.
 
