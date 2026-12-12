@@ -14,8 +14,11 @@ FastAPI backend (managed by [uv](https://docs.astral.sh/uv/)) and a React + Type
 git clone https://github.com/Biancaaq/set-to-social.git
 cd set-to-social
 npm run setup
+# Copy .env.example to .env at the repo root and fill in the values you need.
 npm run dev
 ```
+
+Use a single root `.env` next to `package.json`; `npm run dev` reads it for both FastAPI and Vite. Move any local values from `backend/.env` and `frontend/.env.local` into that root file, then restart both dev servers. Keep backend secrets unprefixed by `VITE_`, since those variables are public in the browser. Production continues to use its existing environment settings.
 
 - App: http://localhost:5173
 - Fan upload page for the festival event: http://localhost:5173/e/FestivalMainStage
