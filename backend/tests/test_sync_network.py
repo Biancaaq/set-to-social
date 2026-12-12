@@ -81,3 +81,34 @@ def test_reference_is_the_best_sounding_clip(night: np.ndarray) -> None:
     assert result.references[0] == "clean"
     assert result.placements["clean"].offset_s == pytest.approx(0, abs=FRAME_S)
     assert result.placements["noisy"].offset_s == pytest.approx(30, abs=FRAME_S)
+
+
+def test_clips_recorded_far_apart_are_not_compared(night: np.ndarray) -> None:
+    audio = [
+        ("a", phone_copy(night, 5, 60, seed=1)),
+        ("b", phone_copy(night, 35, 60, seed=2)),
+        ("c", phone_copy(night, 75, 45, seed=3)),
+    ]
+    two_days = 2 * 24 * 3600.0
+    compared: list[int] = []
+
+    result = sync_clips(
+        audio,
+        progress=lambda done, total: compared.append(total),
+        recorded_at={"a": 0.0, "b": 30.0, "c": two_days},
+    )
+
+    assert set(compared) == {1}  # only a and b can share a moment
+    assert result.placements["b"].status == "synced"
+    assert result.placements["c"].status == "unsynced"
+
+
+def test_a_wrong_phone_clock_does_not_hide_a_real_pair(night: np.ndarray) -> None:
+    audio = [
+        ("a", phone_copy(night, 5, 60, seed=1)),
+        ("b", phone_copy(night, 35, 60, seed=2)),
+    ]
+    # Two hours out, as a phone writing local time as UTC would be.
+    result = sync_clips(audio, recorded_at={"a": 0.0, "b": 2 * 3600.0})
+
+    assert result.placements["b"].status == "synced"

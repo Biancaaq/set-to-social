@@ -45,7 +45,7 @@ const fromOrigin = (group: SyncGroup): SyncGroup => ({
 const savedNudges = (group: SyncGroup): Record<string, number> =>
   Object.fromEntries(group.clips.map((clip) => [clip.id, clip.nudge ?? 0]))
 
-export default function SyncPage({ hashtag }: { hashtag: string }) {
+export default function SyncPage({ hashtag, embedded = false }: { hashtag: string; embedded?: boolean }) {
   const [report, setReport] = useState<SyncReport | null | undefined>(undefined)
   const [status, setStatus] = useState<SyncStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -120,7 +120,7 @@ export default function SyncPage({ hashtag }: { hashtag: string }) {
   return (
     <div className="sv">
       <header className="sv-header">
-        <h1>Synced footage</h1>
+        {!embedded && <h1>Synced footage</h1>}
         <span className="sv-dim">#{hashtag}</span>
         <button type="button" className="sv-button" onClick={start} disabled={running}>
           {running ? 'Syncing…' : report ? 'Run sync again' : 'Run sync'}

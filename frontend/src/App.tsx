@@ -14,6 +14,7 @@ const SubmissionsPage = lazy(() => import('./staff/SubmissionsPage'))
 const StaffHub = lazy(() => import('./staff/StaffHub'))
 const Footage = lazy(() => import('./staff/Footage'))
 const Review = lazy(() => import('./staff/Review'))
+const StaffSync = lazy(() => import('./staff/Sync'))
 const Wrapped = lazy(() => import('./wrapped/Wrapped'))
 
 function Screen({ path }: { path: string }) {
@@ -26,6 +27,7 @@ function Screen({ path }: { path: string }) {
   if (/^\/admin\/?$/.test(path)) return <AdminPage />
   if (/^\/staff\/footage\/?$/.test(path)) return <Footage />
   if (/^\/staff\/review\/?$/.test(path)) return <Review />
+  if (/^\/staff\/sync\/?$/.test(path)) return <StaffSync />
   if (/^\/staff\/?$/.test(path)) return <StaffHub />
   if (/^\/staff\/access\/?$/.test(path)) return <AccessPage />
   if (/^\/staff\/submissions\/?$/.test(path)) return <SubmissionsPage />

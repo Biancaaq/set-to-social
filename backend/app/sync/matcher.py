@@ -24,6 +24,10 @@ def _phat_blocks(ref: np.ndarray, query: np.ndarray, sr: int, beta: float):
     """Yield (block_start, correlation) for each block of the reference."""
     m = query.size
     block = int(2 ** np.ceil(np.log2(max(4 * m, 1 << 15))))
+    if ref.size <= block:
+        # One block holds the whole reference (the usual case for the short precise
+        # search), so transform just that, not a power of two several times larger.
+        block = sfft.next_fast_len(max(ref.size, m), real=True)
     step = block - m
     freqs = sfft.rfftfreq(block, 1.0 / sr)
     band = (freqs >= BAND_HZ[0]) & (freqs <= BAND_HZ[1])
