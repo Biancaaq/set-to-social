@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import worker from '../public/_worker.js'
+import './public-upload-worker.test.mjs'
 
 const site = 'https://set-to-social.thrivesolution.ro'
 const env = {
@@ -19,7 +20,7 @@ test('unknown paths, wrong methods, preview domains and missing credentials fail
   assert.equal((await call('/api/health', { method: 'POST' })).status, 404)
   assert.equal((await worker.fetch(new Request('https://demo.pages.dev/api/health'), env)).status, 404)
   assert.equal((await call('/api/health', {}, {})).status, 503)
-  assert.equal((await call('/api/events/demo')).status, 403)
+  assert.equal((await call('/api/events/demo', {}, {})).status, 503)
   assert.equal((await call('/api/instagram/invite?token=x')).status, 403)
 })
 
@@ -38,7 +39,7 @@ test('webhook preserves raw body, query and signature, replaces credentials and 
   assert.equal(init.headers.get('x-hub-signature-256'), 'signature')
 })
 
-test('only signed, current team JWTs can forward upload requests', async t => {
+test('only signed, current team JWTs can forward organizer invite requests', async t => {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const iss = 'https://demo.cloudflareaccess.com'
   const encode = obj => Buffer.from(JSON.stringify(obj)).toString('base64url')
@@ -51,19 +52,17 @@ test('only signed, current team JWTs can forward upload requests', async t => {
   const mock = t.mock.method(globalThis, 'fetch', url => url.startsWith(iss + '/')
     ? Response.json({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'one' }] })
     : new Response('ok', { headers: { 'set-cookie': 'private' } }))
-  const upload = token => call('/api/clips/' + 'a'.repeat(32) + '/upload', {
-    method: 'PATCH', body: 'synthetic', headers: {
-      'Cf-Access-Jwt-Assertion': token, Authorization: 'Bearer demo', 'Upload-Offset': '0',
-    },
+  const invite = token => call('/api/instagram/invite?token=demo', {
+    headers: { 'Cf-Access-Jwt-Assertion': token },
   })
   for (const token of ['bad', jwt({ exp: 1 }), jwt({ aud: ['other'] }), jwt({}).split('.').slice(0,2).join('.') + '.AAAA']) {
-    assert.equal((await upload(token)).status, 403)
+    assert.equal((await invite(token)).status, 403)
   }
-  const response = await upload(jwt({}))
+  const response = await invite(jwt({}))
   assert.equal(response.status, 200)
   assert.equal(response.headers.has('set-cookie'), false)
   const headers = mock.mock.calls.at(-1).arguments[1].headers
-  assert.equal(headers.get('authorization'), 'Bearer demo')
-  assert.equal(headers.get('upload-offset'), '0')
+  assert.equal(headers.get('authorization'), null)
+  assert.equal(headers.get('upload-offset'), null)
   assert.equal(headers.has('Cf-Access-Jwt-Assertion'), false)
 })
