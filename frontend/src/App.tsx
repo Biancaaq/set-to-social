@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react'
+import UploadPage from './upload/UploadPage'
+
+// The fan upload page is /e/<hashtag>, the link behind each event's QR code.
+const uploadMatch = window.location.pathname.match(/^\/e\/([^/]+)\/?$/)
 
 function App() {
+  if (uploadMatch) return <UploadPage hashtag={decodeURIComponent(uploadMatch[1])} />
+  return <Home />
+}
+
+function Home() {
   const [status, setStatus] = useState('checking...')
 
   useEffect(() => {
@@ -35,6 +44,9 @@ function App() {
     <main>
       <h1>set-to-social</h1>
       <p>API: {status}</p>
+      <p>
+        <a href="/e/UntoldMainStage">Demo upload page</a>
+      </p>
     </main>
   )
 }
