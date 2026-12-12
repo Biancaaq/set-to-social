@@ -24,3 +24,15 @@
 .site-footer nav a:hover {
   color: var(--violet-hi);
 }
+
+@media (pointer: coarse) {
+  .site-footer nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+}
+
+.site-footer {
+  padding-bottom: calc(2.5rem + env(safe-area-inset-bottom));
+}

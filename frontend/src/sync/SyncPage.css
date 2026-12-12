@@ -69,3 +69,50 @@
 .sv-reference { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
 .sv-export { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
 .sv-export code { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 12px; word-break: break-all; user-select: all; }
+
+/* Never wider than the screen, whatever is inside. */
+.sv { box-sizing: border-box; max-width: 100%; min-width: 0; overflow-x: clip; }
+.sv input[type='file'] { max-width: 100%; min-width: 0; }
+
+@media (max-width: 640px) {
+  .sv { padding: 0.75rem 0.75rem calc(1rem + env(safe-area-inset-bottom)); border-radius: 0; }
+  .sv-header { gap: 8px 12px; }
+  /* One camera at a time, swiped sideways, instead of a tall column of videos. */
+  .sv-grid {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-auto-columns: min(74vw, 280px);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    padding-bottom: 8px;
+  }
+  .sv-tile { scroll-snap-align: start; }
+  .sv-screen { max-height: 48dvh; }
+  /* Only the play controls stay pinned, in reach of the thumb and clear of the phone's
+     bottom edge. The timeline and notes scroll with the page, so they never cover the videos. */
+  .sv-transport { display: contents; }
+  .sv-controls {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin: 16px -0.75rem 10px;
+    padding: 10px 0.75rem calc(10px + env(safe-area-inset-bottom));
+    background: var(--bg);
+    border-top: 1px solid var(--line);
+  }
+  .sv-reference label { display: block; width: 100%; min-width: 0; }
+  .sv-reference input[type='file'] { display: block; width: 100%; margin-top: 6px; }
+  .sv-controls input[type='range'] { min-width: 0; flex-basis: 100%; order: 3; }
+  .sv-time { min-width: 0; }
+  .sv table { display: block; overflow-x: auto; }
+}
+
+@media (pointer: coarse) {
+  .sv-button, .sv-tab, .sv-small, .sv-play, .sv select { min-height: 44px; min-width: 44px; }
+  .sv-small { padding: 6px 12px; font-size: 14px; }
+  .sv-row { gap: 8px; }
+  .sv-controls input[type='range'] { height: 44px; }
+  .sv-lane { height: 28px; }
+  .sv-lbl { font-size: 12px; }
+}

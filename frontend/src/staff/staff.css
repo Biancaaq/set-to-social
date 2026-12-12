@@ -1064,3 +1064,36 @@
   opacity: .55;
   cursor: not-allowed;
 }
+
+/* Phones: the timeline keeps its look, but its bars become finger-sized targets. */
+@media (max-width: 640px) {
+  .timeline {
+    overscroll-behavior-x: contain;
+  }
+
+  .timeline-songs span,
+  .timeline-ruler span {
+    font-size: 0.75rem;
+  }
+}
+
+@media (pointer: coarse) {
+  .timeline-track {
+    height: 2.75rem;
+  }
+
+  .timeline-clip {
+    min-width: 12px;
+  }
+
+  /* Wider hit area than the bar, so short clips can still be tapped. */
+  .timeline-clip::before {
+    content: '';
+    position: absolute;
+    inset: -4px -16px;
+  }
+
+  .seg-tab {
+    min-height: 2.75rem;
+  }
+}
