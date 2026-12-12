@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { EVENT } from '../demo/data'
 import { usePath } from '../ui/navigation'
 import { Link } from '../ui/router'
+import { StaffAccessContext } from './staffAccessContext'
 import './staff.css'
 
 const TABS = [
@@ -15,6 +16,7 @@ export function StaffShell({
   title,
   intro,
   demo = true,
+  scope = 'event',
   actions,
   children,
 }: {
@@ -22,16 +24,21 @@ export function StaffShell({
   intro: string
   /** Shows that the screen runs on sample data until its API exists. */
   demo?: boolean
+  scope?: 'event' | 'project'
   actions?: ReactNode
   children: ReactNode
 }) {
+  const access = useContext(StaffAccessContext)
+  const tabs = access.kind === 'signed-in' && access.session.can_manage_access
+    ? [...TABS, { to: '/staff/access', label: 'Access' }]
+    : TABS
   const path = usePath().replace(/\/$/, '')
   return (
     <main className="page staff">
       <div className="wrap staff-head">
         <div className="staff-head-copy">
           <p className="eyebrow">
-            Staff · {EVENT.name} · #{EVENT.hashtag}
+            {scope === 'project' ? 'Staff · Project access' : `Staff · ${EVENT.name} · #${EVENT.hashtag}`}
           </p>
           <h1 className="display display-xl">{title}</h1>
           <p className="lede">{intro}</p>
@@ -40,7 +47,7 @@ export function StaffShell({
         {actions && <div className="staff-head-actions">{actions}</div>}
       </div>
       <nav className="wrap staff-tabs" aria-label="Staff screens">
-        {TABS.map((tab) => (
+        {tabs.map((tab) => (
           <Link key={tab.to} to={tab.to} className="staff-tab" aria-current={path === tab.to ? 'page' : undefined}>
             {tab.label}
           </Link>

@@ -140,6 +140,18 @@ def check_origin(request: Request) -> None:
         raise failure(403, "This request must come from the Set-to-Social site.")
 
 
+def ensure_project_access(conn: sqlite3.Connection, email: str) -> None:
+    if email in owners():
+        return
+    row = conn.execute(
+        "SELECT status FROM staff_blocks WHERE email = ?", (email,)
+    ).fetchone()
+    if row:
+        raise failure(
+            403, "This account does not currently have access to the project dashboard."
+        )
+
+
 def digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -158,6 +170,7 @@ def read_staff(
     ).fetchone()
     if not row:
         raise reject_login()
+    ensure_project_access(conn, row["email"])
     return staff_for(conn, row["email"])
 
 
@@ -188,6 +201,7 @@ def start_session(
     if not authorization or not authorization.startswith("Bearer "):
         raise reject_login()
     identity = verify_firebase(authorization[7:])
+    ensure_project_access(conn, identity.email)
     issued = int(time.time())
     expires = min(identity.expires, issued + 3600)
     if expires <= issued:
@@ -249,27 +263,86 @@ def overview(conn: Db, staff: StaffSession) -> dict:
 
 class Grant(BaseModel):
     email: EmailStr
-    role: Literal["user", "admin"]
+    role: Literal["user", "admin"] | None = None
+    action: Literal["grant", "suspend", "restore", "remove"] = "grant"
 
 
 @router.get("/access", dependencies=[Depends(require_owner)])
 def access(conn: Db) -> dict:
-    rows = conn.execute("SELECT email, role FROM staff_grants ORDER BY email")
-    return {"people": [dict(row) for row in rows if row["email"] not in owners()]}
+    owner_emails = owners()
+    rows = conn.execute(
+        """
+        SELECT g.email, g.role, COALESCE(b.status, 'active') AS status
+        FROM staff_grants g LEFT JOIN staff_blocks b ON b.email = g.email
+        ORDER BY g.email
+        """
+    )
+    return {
+        "owners": sorted(owner_emails),
+        "people": [
+            dict(row)
+            for row in rows
+            if row["email"] not in owner_emails and row["status"] != "removed"
+        ],
+    }
 
 
 @router.post("/access", dependencies=[Depends(require_owner)])
 def grant(body: Grant, staff: StaffSession, conn: Db) -> dict:
     email = body.email.strip().lower()
     if email in owners():
-        raise failure(409, "Owner roles are fixed and cannot be changed here.")
-    conn.execute(
-        """
-        INSERT INTO staff_grants (email, role, granted_by, updated_at) VALUES (?, ?, ?, ?)
-        ON CONFLICT(email) DO UPDATE SET role=excluded.role,
-          granted_by=excluded.granted_by, updated_at=excluded.updated_at
-        """,
-        (email, body.role, staff.email, now()),
-    )
+        raise failure(409, "Permanent owners cannot be changed, suspended, or removed.")
+    if body.action == "grant" and body.role is None:
+        raise failure(422, "Choose User or Admin.")
+    if body.action != "grant" and body.role is not None:
+        raise failure(422, "Only role grants accept a role.")
+
+    conn.execute("BEGIN IMMEDIATE")
+    member = conn.execute(
+        "SELECT role FROM staff_grants WHERE email = ?", (email,)
+    ).fetchone()
+    block = conn.execute(
+        "SELECT status FROM staff_blocks WHERE email = ?", (email,)
+    ).fetchone()
+    current_status = block["status"] if block else "active"
+    if body.action == "grant":
+        if current_status == "suspended":
+            raise failure(409, "Restore this account before changing its role.")
+        conn.execute(
+            """
+            INSERT INTO staff_grants (email, role, granted_by, updated_at) VALUES (?, ?, ?, ?)
+            ON CONFLICT(email) DO UPDATE SET role=excluded.role,
+              granted_by=excluded.granted_by, updated_at=excluded.updated_at
+            """,
+            (email, body.role, staff.email, now()),
+        )
+        conn.execute(
+            "DELETE FROM staff_blocks WHERE email = ? AND status = 'removed'", (email,)
+        )
+        role, status = body.role, "active"
+    else:
+        if not member:
+            raise failure(404, "This account is not a project member.")
+        role = member["role"]
+        if body.action == "restore":
+            if current_status != "suspended":
+                raise failure(409, "Only a suspended member can be restored.")
+            conn.execute("DELETE FROM staff_blocks WHERE email = ?", (email,))
+            status = "active"
+        else:
+            status = "suspended" if body.action == "suspend" else "removed"
+            conn.execute(
+                """
+                INSERT INTO staff_blocks (email, status, changed_by, updated_at) VALUES (?, ?, ?, ?)
+                ON CONFLICT(email) DO UPDATE SET status=excluded.status,
+                  changed_by=excluded.changed_by, updated_at=excluded.updated_at
+                """,
+                (email, status, staff.email, now()),
+            )
+            conn.execute(
+                "DELETE FROM staff_sessions WHERE email = ? COLLATE NOCASE", (email,)
+            )
+            if status == "removed":
+                conn.execute("DELETE FROM staff_grants WHERE email = ?", (email,))
     conn.commit()
-    return {"email": email, "role": body.role}
+    return {"email": email, "role": role, "status": status}

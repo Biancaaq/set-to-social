@@ -1,0 +1,30 @@
+.access-grid { display: grid; gap: 1rem; }
+.access-card { min-width: 0; padding: clamp(1rem, 3vw, 2rem); overflow-wrap: anywhere; }
+.access-card h2 { margin: 0 0 .6rem; }
+.access-card p { margin: .75rem 0; color: var(--text-2); }
+.access-form, .access-role { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.access-form label { display: grid; gap: .35rem; min-width: 0; flex: 1 1 12rem; }
+.access-form input, .access-form select, .access-role select {
+  max-width: 100%; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: .55rem;
+  color: inherit; background: #101015; font: inherit;
+}
+.access-list { display: grid; gap: .6rem; list-style: none; padding: 0; }
+.access-list li {
+  display: flex; justify-content: space-between; align-items: center;
+  flex-wrap: wrap; gap: .65rem; padding: .65rem 0; border-top: 1px solid var(--line);
+}
+.access-list li > span { min-width: 0; }
+.access-role button, .access-card button:not(.pill) {
+  padding: .6rem .8rem; border: 1px solid var(--line); border-radius: .55rem;
+  color: inherit; background: #101015; font: inherit;
+}
+.access-card button:disabled { opacity: .55; cursor: not-allowed; }
+@media (max-width: 480px) {
+  .staff-tabs { overflow-x: auto; }
+  .staff-tab { flex: 0 0 auto; padding-inline: .65rem; }
+}
+
+.access-person { display: grid; gap: .25rem; min-width: 0; overflow-wrap: anywhere; }
+.access-person > span { color: var(--text-2); font-size: .9rem; }
+.access-confirm { min-width: 0; }
+.access-confirm p { margin: 0 0 .45rem; }
