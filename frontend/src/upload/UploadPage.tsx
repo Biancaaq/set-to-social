@@ -1,8 +1,11 @@
 import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from 'react'
-import { type EventInfo, NetworkError, getEvent, getPreview, getProgress } from './api'
+import { type EventInfo, type UploadDetails, NetworkError, getEvent, getPreview, getProgress } from './api'
 import { getDeviceId } from './device'
 import { checkFile, formatBytes, readDuration, uploadFile, type Phase } from './uploader'
 import { ClipArt } from '../ui/ClipArt'
+import { InstagramVerification } from './InstagramVerification'
+import { UploadPrivacy } from './UploadPrivacy'
+import { readUploadInvite, uploadInviteKey } from './instagramInvite'
 import './UploadPage.css'
 
 type Item = {
@@ -11,6 +14,7 @@ type Item = {
   seconds: number | null
   state: 'checking' | 'rejected' | 'queued' | Phase | 'done' | 'failed'
   sent: number
+  details: UploadDetails
   message?: string
   clipId?: string
   token?: string
@@ -20,6 +24,38 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
   const [event, setEvent] = useState<EventInfo | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [deviceId] = useState(getDeviceId)
+
+  const [handle, setHandle] = useState('')
+  const [email, setEmail] = useState('')
+  const [consent, setConsent] = useState(false)
+  const [invite, setInvite] = useState(readUploadInvite)
+  const [verified, setVerified] = useState(false)
+  const [inviteError, setInviteError] = useState('')
+  const detailsForm = useRef<HTMLFormElement>(null)
+
+  useEffect(() => {
+    if (!invite) return
+    const controller = new AbortController()
+    void fetch('/api/instagram/invite/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: invite }),
+      signal: controller.signal,
+    }).then(async response => {
+      if (!response.ok) throw new Error()
+      const data = await response.json() as { username: string }
+      if (!controller.signal.aborted) {
+        setHandle(data.username)
+        setVerified(true)
+      }
+    }).catch(() => {
+      if (!controller.signal.aborted) {
+        setInvite(null)
+        setInviteError('This invitation could not be verified. Enter your username to upload without verification.')
+      }
+    })
+    return () => controller.abort()
+  }, [invite])
 
   const [items, setItems] = useState<Item[]>([])
   const nextId = useRef(1)
@@ -55,7 +91,7 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
     const next = items.find((item) => item.state === 'queued')
     if (!next) return
     running.current = true
-    uploadFile(event.hashtag, deviceId, next.file, next.seconds, (sent, phase) =>
+    uploadFile(event.hashtag, deviceId, next.file, next.seconds, next.details, (sent, phase) =>
       update(next.id, { sent, state: phase }),
     )
       .then((result) =>
@@ -98,11 +134,19 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
   const { limits } = event
 
   const addFiles = async (files: File[]) => {
-    if (!files.length) return
+    if (!files.length || !event.open || (invite && !verified) || !detailsForm.current?.reportValidity()) return
+    const details: UploadDetails = {
+      handle: handle.trim(),
+      email: email.trim() || undefined,
+      instagram_invite: verified ? invite ?? undefined : undefined,
+      consent,
+      consent_version: event.consent.version,
+    }
 
     const added: Item[] = files.map((file) => ({
       id: nextId.current++,
       file,
+      details,
       seconds: null,
       sent: 0,
       state: 'checking',
@@ -147,13 +191,40 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
       )}
 
       <section className="upload-card">
-        <DropZone enabled={event.open} onDrop={addFiles}>
+        {event.open && <form ref={detailsForm} className="upload-details" onSubmit={event => event.preventDefault()}>
+          <label>Instagram username {verified && <strong>Verified</strong>}
+            <input required autoCapitalize="none" spellCheck={false} pattern="@?[A-Za-z0-9._]{1,30}"
+              value={handle} readOnly={verified} onChange={event => setHandle(event.target.value)} />
+          </label>
+          {verified && <button type="button" onClick={() => {
+            setVerified(false)
+            setInvite(null)
+            try { sessionStorage.removeItem(uploadInviteKey) } catch { /* Storage may be disabled. */ }
+          }}>Use a different username</button>}
+          {!invite && !verified && <InstagramVerification key={handle} username={handle}
+            onVerified={token => {
+              try { sessionStorage.setItem(uploadInviteKey, token) } catch { /* Continue without storage. */ }
+              setInviteError('')
+              setInvite(token)
+            }} />}
+          {invite && !verified && <p role="status">Verifying Instagram username…</p>}
+          {inviteError && <p role="status">{inviteError}</p>}
+          <label>Email (optional)
+            <input type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} />
+          </label>
+          <UploadPrivacy />
+          <label>
+            <input type="checkbox" required checked={consent} onChange={event => setConsent(event.target.checked)} />
+            {event.consent.text}
+          </label>
+        </form>}
+        <DropZone enabled={event.open && (!invite || verified)} onDrop={addFiles}>
           <label className={`pill pill-primary pill-lg upload-pick${event.open ? '' : ' is-disabled'}`}>
             <input
               type="file"
               accept="video/mp4,video/quicktime,.mp4,.mov"
               multiple
-              disabled={!event.open}
+              disabled={!event.open || Boolean(invite && !verified)}
               onChange={onPick}
             />
             {items.length ? 'Add more videos' : 'Choose videos'}

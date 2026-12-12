@@ -6,6 +6,7 @@ const publicRoutes = new Set([
 // The QR flow is public; FastAPI checks per-clip bearer tokens on resume and preview.
 const visitorUploadRoutes = [
   /^POST \/api\/instagram\/invite\/(preview|confirm)$/,
+  /^POST \/api\/instagram\/verification\/(start|confirm)$/,
   /^GET \/api\/events\/(?:%23)?[a-zA-Z0-9_-]+$/,
   /^POST \/api\/events\/(?:%23)?[a-zA-Z0-9_-]+\/clips$/,
   /^(GET|PATCH) \/api\/clips\/[a-f0-9]{32}\/upload$/,

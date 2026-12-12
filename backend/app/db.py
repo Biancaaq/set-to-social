@@ -14,6 +14,15 @@ CREATE TABLE IF NOT EXISTS staff_blocks (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS instagram_dm_challenges (
+    phrase TEXT PRIMARY KEY,
+    browser_key TEXT UNIQUE NOT NULL,
+    username TEXT NOT NULL,
+    expires INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    igsid TEXT
+);
+
 CREATE TABLE IF NOT EXISTS instagram_participants (
     igsid TEXT PRIMARY KEY,
     username TEXT NOT NULL,
@@ -186,6 +195,11 @@ def init(path: Path) -> None:
     with closing(connect(path)) as conn:
         conn.executescript(SCHEMA)
         _upgrade_contributors(conn)
+        contributor_columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(contributors)")
+        }
+        if "instagram_igsid" not in contributor_columns:
+            conn.execute("ALTER TABLE contributors ADD COLUMN instagram_igsid TEXT")
         clip_columns = {row["name"] for row in conn.execute("PRAGMA table_info(clips)")}
         for column in ("preview_key", "audio_key"):
             if column not in clip_columns:

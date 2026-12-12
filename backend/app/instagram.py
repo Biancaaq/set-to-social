@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections import OrderedDict
+from collections.abc import Iterator
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -94,17 +95,15 @@ def _mark_message_seen(message_id: str | None) -> bool:
     return True
 
 
-def extract_story_mentions(
+def incoming_messages(
     payload: dict[str, Any], account_id: str
-) -> list[StoryMentionEvent]:
-    """Extract story_mention events without reading or storing ephemeral media URLs."""
+) -> Iterator[tuple[str, dict[str, Any]]]:
     if payload.get("object") != "instagram":
-        return []
+        return
 
-    events: list[StoryMentionEvent] = []
     entries = payload.get("entry")
     if not isinstance(entries, list):
-        return events
+        return
 
     for entry in entries:
         if not isinstance(entry, dict):
@@ -123,28 +122,32 @@ def extract_story_mentions(
             if not isinstance(message, dict) or message.get("is_echo"):
                 continue
 
-            attachments = message.get("attachments")
-            if not isinstance(attachments, list):
-                continue
-
-            has_story_mention = any(
-                isinstance(attachment, dict)
-                and attachment.get("type") == "story_mention"
-                for attachment in attachments
-            )
-            if not has_story_mention:
-                continue
-
             sender = item.get("sender")
             sender_id = sender.get("id") if isinstance(sender, dict) else None
-            if not isinstance(sender_id, str) or not sender_id:
-                continue
+            if isinstance(sender_id, str) and sender_id and sender_id != account_id:
+                yield sender_id, message
 
-            raw_mid = message.get("mid")
-            message_id = raw_mid if isinstance(raw_mid, str) and raw_mid else None
-            events.append(
-                StoryMentionEvent(sender_igsid=sender_id, message_id=message_id)
-            )
+
+def extract_story_mentions(
+    payload: dict[str, Any], account_id: str
+) -> list[StoryMentionEvent]:
+    """Extract Story mentions without storing ephemeral media URLs."""
+    events = []
+    for sender_id, message in incoming_messages(payload, account_id):
+        attachments = message.get("attachments")
+        if not isinstance(attachments, list):
+            continue
+
+        has_story_mention = any(
+            isinstance(attachment, dict) and attachment.get("type") == "story_mention"
+            for attachment in attachments
+        )
+        if not has_story_mention:
+            continue
+
+        raw_mid = message.get("mid")
+        message_id = raw_mid if isinstance(raw_mid, str) and raw_mid else None
+        events.append(StoryMentionEvent(sender_igsid=sender_id, message_id=message_id))
 
     return events
 

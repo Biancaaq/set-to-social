@@ -37,6 +37,9 @@ def fake_mp4(seconds: float, moov_last: bool = True, version: int = 0) -> bytes:
 def start(client: TestClient, data: bytes, **overrides) -> dict:
     body = {
         "device_id": FAN,
+        "handle": "festival_fan",
+        "consent": True,
+        "consent_version": uploads.CONSENT_VERSION,
         "filename": "IMG_0001.MOV",
         "size": len(data),
         "duration_s": 10.0,
@@ -136,7 +139,7 @@ def test_rejections_name_the_limit(
     assert res.json()["detail"]["message"]
 
 
-def test_details_are_optional_and_never_invented(
+def test_instagram_username_is_saved_and_email_is_optional(
     client: TestClient, tmp_path: Path
 ) -> None:
     data = fake_mp4(10)
@@ -149,7 +152,7 @@ def test_details_are_optional_and_never_invented(
         "handle_platform": "instagram",
     }
     assert start(client, data, filename="b.mp4", **given).status_code == 201
-    # A later upload without them keeps what was given before.
+    # A later upload updates the handle and keeps the optional email.
     assert start(client, data, filename="c.mp4").status_code == 201
     assert start(client, data, device_id=OTHER_FAN).status_code == 201
 
@@ -162,8 +165,8 @@ def test_details_are_optional_and_never_invented(
     }
     conn.close()
     assert rows == {
-        FAN: ("fan@example.com", "dance.fan", uploads.CONSENT_VERSION),
-        OTHER_FAN: (None, None, None),
+        FAN: ("fan@example.com", "festival_fan", uploads.CONSENT_VERSION),
+        OTHER_FAN: (None, "festival_fan", uploads.CONSENT_VERSION),
     }
 
 
@@ -286,3 +289,38 @@ def test_read_duration_truncated(tmp_path: Path) -> None:
     path.write_bytes(fake_mp4(10)[:-20])
     with pytest.raises(media.NotAVideo):
         media.read_duration(path)
+
+
+def test_upload_requires_consent_and_instagram_handle(client: TestClient) -> None:
+    data = fake_mp4(10)
+    assert start(client, data, handle=None).status_code == 422
+    assert start(client, data, consent=False).status_code == 422
+
+
+def test_upload_uses_confirmed_invite_identity(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from contextlib import closing
+
+    from app.instagram_tokens import create_invite_token
+
+    monkeypatch.setenv("INSTAGRAM_INVITE_SECRET", "test-invite-secret")
+    token = create_invite_token("ig-1", "verified.fan", "test-invite-secret", 3600)
+    data = fake_mp4(10)
+    assert start(client, data, instagram_invite=token).status_code == 422
+    assert start(client, data, instagram_invite=token + "x").status_code == 400
+    assert (
+        client.post("/api/instagram/invite/confirm", json={"token": token}).status_code
+        == 200
+    )
+    assert (
+        start(client, data, instagram_invite=token, handle="different.fan").status_code
+        == 201
+    )
+    with closing(sqlite3.connect(tmp_path / "app.db")) as conn:
+        assert conn.execute(
+            "SELECT handle, instagram_igsid FROM contributors"
+        ).fetchone() == (
+            "verified.fan",
+            "ig-1",
+        )

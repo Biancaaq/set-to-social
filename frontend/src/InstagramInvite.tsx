@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react'
 
+import { uploadInviteKey } from './upload/instagramInvite'
+import { UploadPrivacy } from './upload/UploadPrivacy'
+
 const token = new URLSearchParams(location.search).get('ig_token')
 
 export function InstagramInvite() {
   const [username, setUsername] = useState('')
-  const [status, setStatus] = useState(token ? 'Checking your invitationâ€¦' : 'Open the personal link in your Instagram messages.')
+  const [status, setStatus] = useState(token ? 'Checking your invitation…' : 'Open the personal link in your Instagram messages.')
 
+  const [eventCode, setEventCode] = useState(new URLSearchParams(location.search).get('event') ?? '')
   const [saving, setSaving] = useState(false)
   const [confirmed, setConfirmed] = useState(false)
 
@@ -31,7 +35,7 @@ export function InstagramInvite() {
         setUsername(data.username)
         setStatus('Confirm to save your Instagram username in Set-to-Social.')
       } catch {
-        if (!controller.signal.aborted) setStatus('We couldnâ€™t verify your invitation. Refresh the page to try again.')
+        if (!controller.signal.aborted) setStatus('We couldn’t verify your invitation. Refresh the page to try again.')
       }
     }
     void verify()
@@ -54,6 +58,7 @@ export function InstagramInvite() {
       if (!response.ok) throw new Error()
       const data = await response.json() as { username: string }
       setUsername(data.username)
+      sessionStorage.setItem(uploadInviteKey, token!)
       setConfirmed(true)
       setStatus('Your Instagram username is registered.')
     } catch {
@@ -69,8 +74,20 @@ export function InstagramInvite() {
       <h1>{username ? 'Thanks for tagging us!' : 'Your Instagram invite'}</h1>
       <p role="status">{status}</p>
       {username && <label>Instagram username<input readOnly value={'@' + username} /></label>}
+      {username && <UploadPrivacy />}
+      {confirmed && <form onSubmit={event => {
+        event.preventDefault()
+        const code = eventCode.trim().replace(/^#/, '')
+        if (/^[A-Za-z0-9_-]+$/.test(code)) location.assign('/e/' + encodeURIComponent(code))
+      }}>
+        <label>Event hashtag
+          <input required pattern="#?[A-Za-z0-9_\-]+" value={eventCode}
+            onChange={event => setEventCode(event.target.value)} />
+        </label>
+        <button type="submit">Continue to upload</button>
+      </form>}
       {username && !confirmed && <button type="button" disabled={saving} onClick={() => void confirm()}>
-        {saving ? 'Savingâ€¦' : 'Confirm'}
+        {saving ? 'Saving…' : 'Confirm'}
       </button>}
     </main>
   )

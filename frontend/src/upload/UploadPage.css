@@ -265,3 +265,22 @@
 .upload-preview-note {
   grid-column: 1 / -1;
 }
+
+.upload-details {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  text-align: left;
+}
+
+.upload-details label > input:not([type="checkbox"]) {
+  display: block;
+  width: 100%;
+  max-width: 24rem;
+  padding: .5rem;
+  font: inherit;
+}
+
+.upload-details input[type="checkbox"] {
+  margin-right: .5rem;
+}

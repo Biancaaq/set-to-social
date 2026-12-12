@@ -1,3 +1,4 @@
+import type { UploadDetails } from './api'
 import {
   ApiError,
   type EventInfo,
@@ -89,12 +90,13 @@ export async function uploadFile(
   deviceId: string,
   file: File,
   seconds: number | null,
+  details: UploadDetails,
   onProgress: (sentBytes: number, phase: Phase) => void,
 ): Promise<Progress & { token: string }> {
   let started
   for (let attempt = 0; ; attempt++) {
     try {
-      started = await startUpload(hashtag, deviceId, file, seconds)
+      started = await startUpload(hashtag, deviceId, file, seconds, details)
       break
     } catch (e) {
       if (!(e instanceof NetworkError)) throw e

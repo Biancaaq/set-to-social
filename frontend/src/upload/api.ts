@@ -79,16 +79,27 @@ export function getEvent(hashtag: string): Promise<EventInfo> {
   return request(`/api/events/${encodeURIComponent(hashtag)}`)
 }
 
+export type UploadDetails = {
+  handle: string
+  email?: string
+  instagram_invite?: string
+  consent: boolean
+  consent_version: string
+}
+
 export function startUpload(
   hashtag: string,
   deviceId: string,
   file: File,
   durationSeconds: number | null,
+  details: UploadDetails,
 ): Promise<Started> {
   return request(`/api/events/${encodeURIComponent(hashtag)}/clips`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
+      ...details,
+      handle_platform: "instagram",
       device_id: deviceId,
       filename: file.name,
       size: file.size,
