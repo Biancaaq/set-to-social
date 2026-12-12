@@ -6,6 +6,7 @@ import {
   deleteReference,
   exportGroup,
   getResults,
+  SIGN_IN_MESSAGE,
   Unreachable,
   getStatus,
   previewUrl,
@@ -162,7 +163,11 @@ export default function SyncPage({ hashtag }: { hashtag: string }) {
         {stale && <span className="sv-warn">The recording changed since this sync. Run sync again to use it.</span>}
       </div>
 
-      {error && <p className="sv-error" role="alert">{error}</p>}
+      {error && (
+        <p className="sv-error" role="alert">
+          {error} {error === SIGN_IN_MESSAGE && <a href="/admin">Open the sign-in</a>}
+        </p>
+      )}
       {report === undefined && !error && <p className="sv-dim">Loading…</p>}
       {report === null && !running && (
         <p className="sv-dim">

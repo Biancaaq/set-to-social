@@ -20,13 +20,16 @@ from starlette.requests import ClientDisconnect
 from app.compress import find_ffmpeg
 from app.db import get_db, now
 from app.settings import data_dir
+from app.staff_auth import require_internal_staff
 from app.sync.engine import MAX_NUDGE_MS
 from app.sync.export import ExportError, export_dir, export_event
 from app.sync.report import reference_file, result_path, run_event_sync
 from app.uploads import find_event, storage
 
 log = logging.getLogger(__name__)
-router = APIRouter(prefix="/api/sync")
+router = APIRouter(
+    prefix="/api/admin/sync", dependencies=[Depends(require_internal_staff)]
+)
 Db = Annotated[sqlite3.Connection, Depends(get_db)]
 CLIP_ID = re.compile(r"[0-9a-f]{32}")
 _lock = threading.Lock()

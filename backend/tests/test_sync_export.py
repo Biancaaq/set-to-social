@@ -27,7 +27,7 @@ def clip(cid: str, offset: float, rate: float = 1.0, confidence: float = 1.0) ->
 
 
 @pytest.fixture
-def synced(client: TestClient, tmp_path: Path) -> Path:
+def synced(staff: TestClient, tmp_path: Path) -> Path:
     """Two synced clips in the database, their files and a sync result."""
     with closing(db.connect(tmp_path / "app.db")) as conn:
         conn.execute(
@@ -104,26 +104,26 @@ def test_export_moves_the_timeline_to_start_at_the_reference(synced: Path) -> No
 
 
 def test_export_without_a_sync_result_says_so(
-    client: TestClient, tmp_path: Path
+    staff: TestClient, tmp_path: Path
 ) -> None:
-    response = client.post(f"/api/sync/events/{HASHTAG}/groups/0/export")
+    response = staff.post(f"/api/admin/sync/events/{HASHTAG}/groups/0/export")
 
     assert response.status_code == 404
     assert "not been run" in response.json()["detail"]["message"]
 
 
 def test_export_of_an_unknown_group_is_not_found(
-    synced: Path, client: TestClient
+    synced: Path, staff: TestClient
 ) -> None:
-    response = client.post(f"/api/sync/events/{HASHTAG}/groups/5/export")
+    response = staff.post(f"/api/admin/sync/events/{HASHTAG}/groups/5/export")
 
     assert response.status_code == 404
 
 
 def test_the_export_route_returns_the_file_and_the_command(
-    synced: Path, client: TestClient
+    synced: Path, staff: TestClient
 ) -> None:
-    response = client.post(f"/api/sync/events/{HASHTAG}/groups/0/export")
+    response = staff.post(f"/api/admin/sync/events/{HASHTAG}/groups/0/export")
 
     body = response.json()
     assert response.status_code == 200
