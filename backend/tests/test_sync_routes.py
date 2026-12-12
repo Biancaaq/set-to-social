@@ -1,0 +1,154 @@
+import json
+import time
+from contextlib import closing
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import db
+from app.sync import routes
+from app.sync.report import result_path
+
+CLIP_ID = "ab" * 16
+HASHTAG = "UntoldMainStage"  # the demo event every fresh database gets
+
+
+def add_clip(root: Path, preview: bytes | None) -> None:
+    """A clip row, and optionally its compressed copy on disk."""
+    with closing(db.connect(root / "app.db")) as conn:
+        conn.execute(
+            "INSERT INTO contributors (id, event_id, device_id, created_at)"
+            " VALUES (1, 1, 'd', 'now')"
+        )
+        conn.execute(
+            "INSERT INTO clips (id, contributor_id, original_name, size_bytes,"
+            " storage_key, status, token_hash, preview_key, created_at, updated_at)"
+            " VALUES (?, 1, 'a.mp4', 1, 'k', 'compressed', 'h', ?, 'now', 'now')",
+            (CLIP_ID, f"1/{CLIP_ID}/preview.mp4" if preview is not None else None),
+        )
+        conn.commit()
+    if preview is not None:
+        path = root / "uploads" / "1" / CLIP_ID / "preview.mp4"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(preview)
+
+
+def wait_until_done(client: TestClient) -> dict:
+    for _ in range(100):
+        state = client.get(f"/api/sync/events/{HASHTAG}/status").json()
+        if not state["running"]:
+            return state
+        time.sleep(0.02)
+    raise AssertionError("sync never finished")
+
+
+def test_results_are_missing_until_sync_has_run(client: TestClient) -> None:
+    response = client.get(f"/api/sync/events/{HASHTAG}/results")
+
+    assert response.status_code == 404
+
+
+def test_unknown_event_is_not_found(client: TestClient) -> None:
+    assert client.get("/api/sync/events/Nope/results").status_code == 404
+    assert client.get("/api/sync/events/Nope/status").status_code == 404
+    assert client.post("/api/sync/events/Nope/run").status_code == 404
+
+
+def test_saved_results_are_returned(client: TestClient, tmp_path: Path) -> None:
+    report = {"groups": [], "unsynced": [], "links": [], "conflicts": []}
+    path = result_path(tmp_path, 1)
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(report), encoding="utf-8")
+
+    response = client.get(f"/api/sync/events/{HASHTAG}/results")
+
+    assert response.status_code == 200
+    assert response.json() == report
+
+
+def test_run_needs_ffmpeg(client: TestClient) -> None:
+    response = client.post(f"/api/sync/events/{HASHTAG}/run")
+
+    assert response.status_code == 503
+    assert "ffmpeg" in response.json()["detail"]["message"]
+
+
+def test_run_reports_progress_and_finishes(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fake(root: Path, event_id: int, progress) -> dict:
+        progress(3, 6)
+        return {}
+
+    monkeypatch.setattr(routes, "find_ffmpeg", lambda: "ffmpeg")
+    monkeypatch.setattr(routes, "run_event_sync", fake)
+
+    started = client.post(f"/api/sync/events/{HASHTAG}/run")
+    state = wait_until_done(client)
+
+    assert started.status_code == 202
+    assert state == {"running": False, "done": 3, "total": 6, "error": None}
+
+
+def test_a_failed_run_says_why(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(root: Path, event_id: int, progress) -> dict:
+        raise RuntimeError("clip x has no audio")
+
+    monkeypatch.setattr(routes, "find_ffmpeg", lambda: "ffmpeg")
+    monkeypatch.setattr(routes, "run_event_sync", broken)
+
+    client.post(f"/api/sync/events/{HASHTAG}/run")
+    state = wait_until_done(client)
+
+    assert state["error"] == "clip x has no audio"
+
+
+def test_a_second_run_is_refused_while_one_is_running(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+
+    release = threading.Event()
+    monkeypatch.setattr(routes, "find_ffmpeg", lambda: "ffmpeg")
+    monkeypatch.setattr(
+        routes,
+        "run_event_sync",
+        lambda root, event_id, progress: release.wait(5) and {},
+    )
+
+    first = client.post(f"/api/sync/events/{HASHTAG}/run")
+    second = client.post(f"/api/sync/events/{HASHTAG}/run")
+    release.set()
+    wait_until_done(client)
+
+    assert (first.status_code, second.status_code) == (202, 409)
+
+
+def test_preview_supports_seeking(client: TestClient, tmp_path: Path) -> None:
+    add_clip(tmp_path, preview=bytes(range(100)))
+
+    whole = client.get(f"/api/sync/clips/{CLIP_ID}/preview")
+    part = client.get(
+        f"/api/sync/clips/{CLIP_ID}/preview", headers={"Range": "bytes=10-19"}
+    )
+
+    assert whole.status_code == 200
+    assert whole.headers["content-type"] == "video/mp4"
+    assert part.status_code == 206
+    assert part.content == bytes(range(10, 20))
+
+
+@pytest.mark.parametrize("clip_id", ["../../app.db", "nothex", "cd" * 16])
+def test_preview_rejects_bad_or_unknown_ids(client: TestClient, clip_id: str) -> None:
+    assert client.get(f"/api/sync/clips/{clip_id}/preview").status_code == 404
+
+
+def test_preview_of_a_clip_without_a_copy_is_not_found(
+    client: TestClient, tmp_path: Path
+) -> None:
+    add_clip(tmp_path, preview=None)
+
+    assert client.get(f"/api/sync/clips/{CLIP_ID}/preview").status_code == 404
