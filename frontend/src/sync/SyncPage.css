@@ -67,8 +67,10 @@
 
 .sv .sv-warn { color: var(--warn); }
 .sv-reference { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
-.sv-export { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
-.sv-export code { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 12px; word-break: break-all; user-select: all; }
+.sv-export { margin-top: 8px; }
+.sv-export summary { cursor: pointer; }
+.sv-export-body { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.sv-export-body code { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 12px; word-break: break-all; user-select: all; }
 
 /* Never wider than the screen, whatever is inside. */
 .sv { box-sizing: border-box; max-width: 100%; min-width: 0; overflow-x: clip; }

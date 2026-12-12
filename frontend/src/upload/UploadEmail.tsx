@@ -6,6 +6,7 @@ import {
 } from '@firebase/auth'
 import { getUploadAuth } from '../firebase'
 import { Pill } from '../ui/Pill'
+import { GoogleButton } from '../ui/GoogleButton'
 import { uploadInviteKey } from './instagramInvite'
 
 type Pending = { email: string; invite: string | null; expires: number }
@@ -140,24 +141,29 @@ export function UploadEmail({ user, onUser, invite, onInvite, locked }: {
   if (!auth) return <p className="upload-error" role="alert">Email verification is temporarily unavailable.</p>
 
   if (user && !returnLink) return (
-    <section className="upload-details" aria-label="Verified email">
-      <p role="status">Email verified: <strong>{user.email}</strong></p>
+    <section className="upload-auth-confirmed" aria-label="Verified email">
+      <p role="status"><span className="upload-verified-mark" aria-hidden="true">✓</span> Email verified: <strong>{user.email}</strong></p>
       <div><Pill size="sm" variant="ghost" disabled={locked} onClick={() => void changeEmail()}>Sign out</Pill></div>
       {error && <p className="upload-error" role="alert">{error}</p>}
     </section>
   )
 
   return (
-    <form className="upload-details" onSubmit={submit} aria-label="Email verification">
-      <label>{returnLink ? 'Confirm your email address' : 'Email address (required)'}
-        <input type="email" autoComplete="email" required maxLength={254} value={email}
-          disabled={busy} onChange={event => setEmail(event.target.value)} />
-      </label>
-      <div className="upload-email-actions">
-        <Pill type="submit" disabled={!ready || busy}>{returnLink ? 'Verify email' : 'Send verification link'}</Pill>
-        {!returnLink && <Pill variant="ghost" disabled={!ready || busy} onClick={() => void google()}>Continue with Google</Pill>}
+    <form className="upload-auth-form" onSubmit={submit} aria-label="Email verification">
+      {!returnLink && <>
+        <GoogleButton className="upload-auth-google" disabled={!ready || busy} onClick={() => void google()} />
+        <p className="upload-auth-divider"><span>or use email</span></p>
+      </>}
+      <div className="upload-email-row">
+        <label className="upload-field">{returnLink ? 'Confirm your email address' : 'Email address'}
+          <input type="email" autoComplete="email" inputMode="email" required maxLength={254} value={email}
+            placeholder="you@example.com" disabled={busy} onChange={event => setEmail(event.target.value)} />
+        </label>
+        <Pill type="submit" variant={returnLink ? 'primary' : 'ghost'} disabled={!ready || busy}>
+          {returnLink ? 'Verify email' : 'Send verification link'}
+        </Pill>
       </div>
-      {status && <p role="status">{status}</p>}
+      {status && <p className="upload-auth-note" role="status">{status}</p>}
       {error && <p className="upload-error" role="alert">{error}</p>}
     </form>
   )

@@ -28,7 +28,7 @@
   color: var(--danger);
 }
 
-.admin button,
+.admin button:not(.google-button),
 .admin select,
 .admin input {
   font: inherit;
@@ -57,14 +57,27 @@
 }
 
 .admin-signin {
-  max-width: 24rem;
+  display: grid;
+  gap: 1.15rem;
+  max-width: 38rem;
+  margin-block: clamp(2rem, 8vw, 5rem);
 }
 
-.admin-signin label {
-  display: grid;
-  gap: 0.35rem;
-  font-weight: 600;
+.admin-login-heading { padding-inline: clamp(.5rem, 3vw, 1.25rem); }
+.admin-login-heading .eyebrow { color: var(--violet-2, #bdb1ff); margin-bottom: .65rem; }
+.admin-login-heading h1 { font-size: clamp(2rem, 8vw, 3.2rem); line-height: 1; }
+
+.admin-login-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 1.5rem;
+  padding: clamp(1.25rem, 5vw, 2rem);
 }
+.admin-login-card .organizer-signin { display: grid; justify-items: start; gap: .75rem; }
+.admin-login-card .organizer-signin :is(h2, p) { margin: 0; }
+.admin-login-card .organizer-signin p { color: var(--text-2); }
+.admin-login-card .google-button { margin-top: .35rem; }
+.admin-login-card [role="alert"] { color: #ff9a94; margin-top: 1rem; }
 
 .admin-header {
   display: flex;

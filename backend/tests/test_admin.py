@@ -139,3 +139,95 @@ def test_failure_keeps_the_last_video(staff: TestClient, monkeypatch) -> None:
         "error": "Not enough footage.",
     }
     assert data["video"]["caption"] == "first"
+
+
+def test_events_with_the_newest_footage_come_first(staff: TestClient) -> None:
+    with closing(connect(app.state.db_path)) as conn:
+        for name in ("Older", "Newer", "Failed", "Empty"):
+            event = conn.execute(
+                "INSERT INTO events (name, hashtag, created_at) VALUES (?, ?, 'x')",
+                (name, name),
+            ).lastrowid
+            person = conn.execute(
+                "INSERT INTO contributors (event_id, device_id, created_at)"
+                " VALUES (?, ?, 'x')",
+                (event, name),
+            ).lastrowid
+            if name == "Empty":
+                continue
+            day = {"Older": "01", "Newer": "02", "Failed": "03"}[name]
+            conn.execute(
+                "INSERT INTO clips (id, contributor_id, original_name, size_bytes,"
+                " storage_key, status, token_hash, created_at, updated_at)"
+                " VALUES (?, ?, 'a.mp4', 1, 'k', ?, 't', ?, 'x')",
+                (
+                    name,
+                    person,
+                    "failed" if name == "Failed" else "compressed",
+                    f"2026-01-{day}",
+                ),
+            )
+        conn.commit()
+
+    order = [e["hashtag"] for e in staff.get("/api/admin/events").json()]
+
+    assert order == ["Newer", "Older", "Empty", "Failed", "FestivalMainStage"]
+
+
+def test_all_uploads_spans_events_and_keeps_playback_private(
+    client: TestClient, staff: TestClient
+) -> None:
+    listing = "/api/admin/events?view=uploads"
+    add_clip(staff, "a" * 32, 1)
+    add_clip(staff, "b" * 32, 2)
+    with closing(connect(app.state.db_path)) as conn:
+        conn.execute(
+            "INSERT INTO events (id, name, hashtag, created_at) VALUES (9, 'Other show', 'OtherShow', 'now')"
+        )
+        conn.execute("UPDATE contributors SET event_id = 9 WHERE id = 2")
+        conn.execute("UPDATE clips SET status = 'uploading' WHERE id = ?", ("b" * 32,))
+        conn.commit()
+
+    result = staff.get(listing)
+    assert result.status_code == 200
+    assert result.headers["cache-control"] == "private, no-store"
+    found = {row["id"]: row for row in result.json()["clips"]}
+    assert {row["event_hashtag"] for row in found.values()} == {EVENT, "OtherShow"}
+    assert found["b" * 32]["video_url"] is None
+    own_path = found["a" * 32]["video_url"]
+    assert staff.get(own_path, headers={"Range": "bytes=0-4"}).status_code == 206
+    assert isinstance(staff.get("/api/admin/events").json(), list)
+
+    staff.post("/api/admin/logout")
+    assert client.get(listing).status_code == 401
+    assert client.get(own_path).status_code == 401
+
+
+def test_all_uploads_denies_signed_in_viewer(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time
+
+    from app import staff_auth
+
+    monkeypatch.setenv("SETTOSOCIAL_OWNER_EMAILS", "")
+    monkeypatch.setattr(
+        staff_auth,
+        "verify_firebase",
+        lambda _: staff_auth.Identity(
+            "viewer", "viewer@example.com", int(time.time()) + 600
+        ),
+    )
+    assert (
+        client.post(
+            "/api/admin/session", headers={"Authorization": "Bearer viewer"}
+        ).status_code
+        == 200
+    )
+    assert client.get("/api/admin/events?view=uploads").status_code == 403
+    assert (
+        client.get(
+            "/api/admin/clips/" + ("a" * 32) + "/preview?source=playback"
+        ).status_code
+        == 403
+    )

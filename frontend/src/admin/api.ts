@@ -34,13 +34,32 @@ export type Job = {
   stage: string | null
   error: string | null
   mode: Mode
+  /** The segments to choose from were found, so a running job is making the video. */
+  planned: boolean
   /** A failed manual or mix video whose segments and choices are still saved. */
   can_retry: boolean
+}
+
+export type SyncSummary = {
+  running: boolean
+  done: number
+  total: number
+  error: string | null
+  has_reference: boolean
+  /** null: never run. */
+  generated_at: string | null
+  /** Clips with status 'synced'. */
+  placed: number
+  /** Clips with status 'unsynced'. */
+  unsynced: number
+  /** Processed clips the last sync hasn't seen. */
+  pending: number
 }
 
 export type Dashboard = {
   event: { name: string; hashtag: string }
   sync_available: boolean
+  sync: SyncSummary
   video: Video | null
   job: Job | null
   /** Why a video can't be requested now, or null if it can. */
@@ -86,6 +105,18 @@ export const startSession = (idToken: string, signal?: AbortSignal) =>
     headers: { Authorization: `Bearer ${idToken}` },
     signal,
   })
+export async function getSession(signal?: AbortSignal): Promise<StaffSession> {
+  // The dev server is up before the API, so keep asking for a while when nothing answers.
+  for (let tries = 0; ; tries++) {
+    try {
+      return await request<StaffSession>('/session', { signal })
+    } catch (e) {
+      const starting = e instanceof AdminError && (e.status === 0 || e.status >= 500)
+      if (!starting || signal?.aborted || tries >= 30) throw e
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 1000))
+  }
+}
 export async function signOutOrganizer() {
   if (!auth) return
   try { await request('/logout', { method: 'POST' }) }

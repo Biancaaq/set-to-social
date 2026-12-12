@@ -30,9 +30,10 @@ npm run dev
 ```
 
 Local dev does not read `.env` or require Firebase or Meta credentials. Public pages, fan uploads,
-and the sample staff Event, Footage, and Review screens stay available. Google sign-in, Access,
-Submissions, the live Admin and Sync screens, and signed Instagram invitations are not available
-in the local preview. The API still enforces staff authorization; dev is not an auth bypass.
+and the isolated staff pipeline stay available. The local demo uses a sample staff identity on a
+loopback-only backend, not real Google sessions or production data. My videos, Access,
+Submissions and signed Instagram invitations still require the configured live services.
+Production always enforces Google authentication and staff roles.
 
 - App: http://localhost:5173
 - Fan upload: http://localhost:5173/e/FestivalMainStage
@@ -51,9 +52,14 @@ both the frontend and backend. Staff authentication remains Google-only.
 
 The upload page stays public, but only a verified Firebase email can start an upload. Fans who
 arrive directly type their Instagram username; signed Story invitations still prefill it.
-There is no code to send to the Instagram page. **My videos** lists and plays clips associated
-with the signed-in Firebase account. Legacy uploads without a verified owner are not assigned
-by username or by previously typed email.
+There is no code to send to the Instagram page. Once a fan's whole batch is sent, the upload page
+offers **My videos** and opens it automatically unless the fan chooses to stay. **My videos** lists
+and plays clips associated with the signed-in Firebase account. Legacy uploads without a verified
+owner are not assigned by username or by previously typed email.
+
+The separate Staff page **All uploads** (`/staff/uploads`) lists clips across events and
+links back into Alex's event upload pipeline. The backend verifies the organizer session and
+role before listing clips or serving playback.
 
 Production keeps its current settings and Firebase project. Vite builds still accept `VITE_*` settings from the root environment; never put secrets in variables with that prefix.
 
@@ -61,6 +67,26 @@ Each upload gets a compressed copy (540p, 30 fps, about 1 Mbit/s) made with
 [ffmpeg](https://ffmpeg.org/download.html) by a background worker in the API. Put
 `ffmpeg` on your PATH, or set `SETTOSOCIAL_FFMPEG` to its full path. Without it, uploads
 still work, and their copies are made once ffmpeg is there and the API restarts.
+
+### Local staff pipeline
+
+Open [Staff demo](http://localhost:5173/staff) after `npm run dev`. Upload at least two test clips,
+then follow **Select & Sync → Video**. **Sync timeline** remains available for manual review.
+The demo can reuse a pre-made local video (the interface labels this as a demo).
+To make one from the local clips ahead of time, first wait for the uploaded test clips to be
+processed. With ffmpeg installed, run this from PowerShell in the repository root:
+
+```powershell
+$env:SETTOSOCIAL_DATA_DIR = Join-Path (Get-Location) 'backend/data/dev'
+uv run --directory backend python -m app.demo FestivalMainStage
+```
+
+The local demo is enabled only by the dedicated entry point used by `npm run dev`, never via
+environment flags in the deployed FastAPI app. Social posting buttons are placeholders.
+
+For production, the Sync timeline needs the existing protected API tunnel's path allowlist
+to include `/api/admin/sync/` for the event and clip paths above. The worker only forwards the
+specific supported methods, and the backend still requires an authorized staff session.
 
 ### Admin dashboard
 
