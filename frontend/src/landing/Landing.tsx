@@ -1,10 +1,12 @@
 import { type CSSProperties, type ReactNode, useCallback, useRef, useState } from 'react'
 import { CLIPS, DRAFTS, handleOf } from '../demo/data'
-import { ClipArt } from '../ui/ClipArt'
 import { PillLink } from '../ui/Pill'
 import { Reveal } from '../ui/Reveal'
 import { SegmentedTabs } from '../ui/SegmentedTabs'
+import { FestivalWall } from './FestivalWall'
 import { Room } from './Room'
+import { Credit, Shot } from './Shot'
+import { festivalName, pickShot, useFestivalShots, useReducedMotion } from './useFestivalShots'
 import { useScrollProgress } from '../ui/useScrollProgress'
 import { WarpedWord } from '../ui/WarpedWord'
 import './landing.css'
@@ -17,6 +19,7 @@ export default function Landing() {
       <Stats />
       <Features />
       <Audience />
+      <FestivalWall />
       <DemoCta />
     </main>
   )
@@ -55,6 +58,11 @@ function Hero() {
     if (el.hasAttribute('data-field') !== field) el.toggleAttribute('data-field', field)
   }, [])
   useScrollProgress(ref, showPhases)
+  const shots = useFestivalShots()
+  const reduced = useReducedMotion()
+  // Repeat pictures across the field only if there are enough not to look like copies;
+  // with fewer, each shows once and the other tiles stay drawn.
+  const tileShot = (i: number) => (shots.length >= 8 ? pickShot(shots, i) : shots[i])
 
   return (
     <section className="hero" ref={ref} aria-labelledby="hero-title" data-tunnel>
@@ -62,11 +70,15 @@ function Hero() {
         <Room />
 
         <div className="field" aria-hidden>
-          {FIELD.map((tile) => (
-            <ClipArt
+          {/* Stills only: two dozen videos moving in 3D would drop frames. */}
+          {FIELD.map((tile, i) => (
+            <Shot
               key={tile.seed}
+              shot={tileShot(i)}
               seed={tile.seed}
-              live={false}
+              alt=""
+              // There's no flight with reduced motion, so nothing to load ahead for.
+              eager={!reduced}
               className="field-tile"
               style={
                 {
@@ -99,36 +111,87 @@ function Hero() {
 
 /* ------------------------------------------------------------------ Carousel */
 
+/** Fewer real shots than this and the carousel keeps the drawn demo drafts. */
+const MIN_SLIDES = 3
+const MAX_SLIDES = 6
+
 function ClipCarousel() {
   const [index, setIndex] = useState(0)
-  const [playing, setPlaying] = useState(true)
-  const slides = DRAFTS
-  const go = (step: number) => setIndex((i) => (i + step + slides.length) % slides.length)
+  const [choice, setPlaying] = useState<boolean | null>(null)
+  const reduced = useReducedMotion()
+  // Nothing moves on its own with reduced motion, until Play is pressed.
+  const playing = choice ?? !reduced
+  const shots = useFestivalShots()
+
+  // Real footage carries its own festival and credit: the demo's songs and fan handles
+  // belong to the drawn drafts only.
+  const real = shots.length >= MIN_SLIDES
+  const slides = real
+    ? shots.slice(0, MAX_SLIDES).map((shot, i) => ({
+        id: shot.id,
+        seed: i + 1,
+        shot,
+        title: festivalName(shot),
+        mood: undefined,
+        by: <Credit shot={shot} />,
+      }))
+    : DRAFTS.map((draft) => ({
+        id: draft.id,
+        seed: draft.seed,
+        shot: undefined,
+        title: draft.moment.song,
+        mood: draft.moment.mood,
+        by: draft.moment.contributors.map(handleOf).filter((h) => h !== 'A fan').join('  ·  '),
+      }))
+  const current = index % slides.length
+  const go = (step: number) => setIndex((current + step + slides.length) % slides.length)
 
   return (
-    <section className="carousel" aria-roledescription="carousel" aria-label="Official clips from tonight">
-      <div className="carousel-track" style={{ transform: `translateX(calc(${-index} * (var(--slide) + var(--gap))))` }}>
-        {slides.map((draft, i) => (
-          <article
-            key={draft.id}
-            className={`carousel-slide ${i === index ? 'is-active' : ''} ${playing ? '' : 'is-paused'}`}
-            aria-roledescription="slide"
-            aria-label={`${i + 1} of ${slides.length}: ${draft.moment.song}`}
-            aria-hidden={i !== index}
-          >
-            {/* Blurred, so it stays still: blurring a moving picture costs every frame. */}
-            <ClipArt seed={draft.seed} className="carousel-bg" live={false} />
-            <ClipArt seed={draft.seed} className="carousel-phone" live={playing && i === index}>
-              <span className="carousel-chip chip chip-violet">{draft.moment.mood}</span>
-            </ClipArt>
-            <div className="carousel-caption">
-              <p className="display display-m">{draft.moment.song}</p>
-              <p>
-                {draft.moment.contributors.map(handleOf).filter((h) => h !== 'A fan').join('  ·  ')}
-              </p>
-            </div>
-          </article>
-        ))}
+    <section
+      className="carousel"
+      aria-roledescription="carousel"
+      aria-label={real ? 'Moments from real festivals' : 'Official clips from tonight'}
+    >
+      <div className="carousel-track" style={{ transform: `translateX(calc(${-current} * (var(--slide) + var(--gap))))` }}>
+        {slides.map((slide, i) => {
+          const active = i === current
+          const motion = !active ? 'still' : playing ? 'play' : 'hold'
+          const chip = slide.mood && <span className="carousel-chip chip chip-violet">{slide.mood}</span>
+          return (
+            <article
+              key={slide.id}
+              className={`carousel-slide ${active ? 'is-active' : ''} ${playing ? '' : 'is-paused'}`}
+              aria-roledescription="slide"
+              aria-label={`${i + 1} of ${slides.length}: ${slide.title}`}
+              aria-hidden={!active}
+              // Keeps the credit links of the other slides out of the tab order.
+              inert={!active}
+            >
+              {slide.shot?.orientation === 'landscape' ? (
+                // A wide picture fills the slide instead of being cropped to a phone.
+                <Shot shot={slide.shot} seed={slide.seed} className="carousel-wide" motion={motion} />
+              ) : (
+                <>
+                  {/* Blurred, so it stays still: blurring a moving picture costs every frame. */}
+                  <Shot shot={slide.shot} seed={slide.seed} className="carousel-bg" alt="" live={false} />
+                  <Shot
+                    shot={slide.shot}
+                    seed={slide.seed}
+                    className="carousel-phone"
+                    motion={motion}
+                    live={playing && active}
+                  >
+                    {chip}
+                  </Shot>
+                </>
+              )}
+              <div className="carousel-caption">
+                <p className="display display-m">{slide.title}</p>
+                <p>{slide.by}</p>
+              </div>
+            </article>
+          )
+        })}
       </div>
 
       {/* Laid over the active slide, the same size. */}
@@ -302,9 +365,10 @@ function UploadDemo() {
     { name: 'IMG_4412.MOV', size: '96 MB', state: 'Uploading', p: 64 },
     { name: 'IMG_4415.MOV', size: '240 MB', state: 'Waiting for signal…', p: 22 },
   ]
+  const shots = useFestivalShots()
   return (
     <div className="demo-upload">
-      <ClipArt seed={3} className="demo-upload-bg" live={false} />
+      <Shot shot={pickShot(shots, 2)} seed={3} className="demo-upload-bg" alt="" />
       <div className="demo-phone">
         <p className="demo-phone-tag">#DemoFestMainStage</p>
         <p className="display demo-phone-title">Send us your clips</p>
@@ -358,14 +422,21 @@ function Waveform({ count, seed }: { count: number; seed: number }) {
 
 function CutDemo() {
   const seeds = [5, 3, 8, 11]
+  const shots = useFestivalShots()
   return (
     <div className="demo-cut">
       <div className="demo-cut-phone">
-        {seeds.map((s, i) => (
-          <ClipArt key={s} seed={s} className="demo-cut-shot" style={{ '--i': i } as CSSProperties}>
-            <span className="chip demo-cut-credit">{handleOf(['c4', 'c1', 'c2', 'c3'][i])}</span>
-          </ClipArt>
-        ))}
+        {seeds.map((s, i) => {
+          const shot = pickShot(shots, i + 3, seeds.length)
+          return (
+            <Shot key={s} shot={shot} seed={s} alt="" live className="demo-cut-shot" style={{ '--i': i } as CSSProperties}>
+              {/* A real picture is never labelled with one of the demo's fans. */}
+              <span className="chip demo-cut-credit">
+                {shot ? festivalName(shot) : handleOf(['c4', 'c1', 'c2', 'c3'][i])}
+              </span>
+            </Shot>
+          )
+        })}
       </div>
       <div className="demo-beats" aria-hidden>
         {Array.from({ length: 16 }, (_, i) => (
@@ -446,6 +517,10 @@ function Audience() {
   const [tab, setTab] = useState<AudienceId>('fans')
   const tabs = (Object.keys(AUDIENCE) as AudienceId[]).map((id) => ({ id, label: AUDIENCE[id].label }))
   const current = AUDIENCE[tab]
+  const shots = useFestivalShots()
+  const reduced = useReducedMotion()
+  // Each tab starts further along, after the pictures the carousel opens with.
+  const first = MAX_SLIDES + tabs.findIndex((t) => t.id === tab) * current.cards.length
 
   return (
     <section className="audience wrap" aria-labelledby="audience-title">
@@ -464,15 +539,23 @@ function Audience() {
       <div id="audience-panel" role="tabpanel" aria-labelledby={`audience-tab-${tab}`} className="audience-panel" key={tab}>
         <p className="audience-text">{current.text}</p>
         <div className="audience-cards">
-          {current.cards.map((card) => (
-            <article key={card.seed} className="card audience-card media-zoom">
-              <ClipArt seed={card.seed} className="audience-art" />
-              <div className="audience-card-copy">
-                <span className="chip">{card.tag}</span>
-                <h3>{card.title}</h3>
-              </div>
-            </article>
-          ))}
+          {current.cards.map((card, i) => {
+            const shot = pickShot(shots, first + i, current.cards.length)
+            return (
+              <article key={card.seed} className="card audience-card media-zoom">
+                <Shot shot={shot} seed={card.seed} className="audience-art" motion={reduced ? 'still' : 'play'} />
+                <div className="audience-card-copy">
+                  <span className="chip">{card.tag}</span>
+                  <h3>{card.title}</h3>
+                  {shot && (
+                    <small className="audience-credit">
+                      {festivalName(shot)} · <Credit shot={shot} />
+                    </small>
+                  )}
+                </div>
+              </article>
+            )
+          })}
         </div>
       </div>
     </section>

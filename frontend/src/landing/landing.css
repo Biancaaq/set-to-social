@@ -2,6 +2,41 @@
   overflow-x: clip;
 }
 
+/* ================================================================ Real pictures
+ * <Shot>: the same box as a ClipArt. These come first, so each place's own rules
+ * (position, size, filter) win.
+ */
+
+.shot {
+  position: relative;
+  overflow: hidden;
+  contain: paint;
+  background: var(--surface);
+}
+
+.shot > img,
+.shot > video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.media-zoom > .shot {
+  transition: scale 0.7s var(--ease-out);
+}
+
+.credit {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.credit:hover {
+  color: #fff;
+}
+
 /* ================================================================ Hero
  * The section is four screens tall; the stage sticks for the first three. --p (0..1)
  * comes from useScrollProgress.
@@ -227,6 +262,35 @@
 
 .carousel-slide.is-paused .clip-art-beams {
   animation-play-state: paused;
+}
+
+.carousel-wide {
+  position: absolute;
+  inset: 0;
+}
+
+/* Keeps the caption readable over a bright picture. */
+.carousel-wide::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 45%, rgb(0 0 0 / 0.8));
+}
+
+/* A photo (not a video's poster) drifts closer, so the active slide is never quite
+ * still. It holds where it is while paused or off screen. */
+.carousel-slide.is-active .shot > img:not(:has(+ video)) {
+  animation: drift 12s ease-in-out infinite alternate paused;
+}
+
+.carousel-slide.is-active .shot.is-live > img:not(:has(+ video)) {
+  animation-play-state: running;
+}
+
+@keyframes drift {
+  to {
+    transform: scale(1.08);
+  }
 }
 
 .carousel-chip {
@@ -883,6 +947,146 @@
   line-height: 1.2;
 }
 
+.audience-credit {
+  font-size: 0.7rem;
+  line-height: 1.35;
+  color: var(--text-2);
+}
+
+/* ================================================================ Festival wall
+ * Rows of real pictures drifting past (FestivalWall.tsx).
+ */
+
+.wall {
+  display: grid;
+  gap: 2rem;
+  padding: clamp(4rem, 8vw, 7rem) 0 0;
+}
+
+.wall-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.wall-rows {
+  --tile: clamp(180px, 22vw, 300px);
+  --wall-gap: 1rem;
+  display: grid;
+  gap: var(--wall-gap);
+}
+
+.wall-row {
+  overflow: hidden;
+}
+
+.wall-track {
+  display: flex;
+  width: max-content;
+  animation: marquee var(--time) linear infinite;
+}
+
+.wall-track.is-reversed {
+  animation-direction: reverse;
+}
+
+/* The space after the last tile is part of each half, so -50% lands exactly. */
+.wall-track ul {
+  display: flex;
+  gap: var(--wall-gap);
+  margin: 0;
+  padding: 0 var(--wall-gap) 0 0;
+  list-style: none;
+}
+
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.wall.is-paused .wall-track {
+  animation-play-state: paused;
+}
+
+@media (hover: hover) {
+  .wall-row:hover .wall-track {
+    animation-play-state: paused;
+  }
+}
+
+.wall-tile {
+  position: relative;
+  flex: none;
+  height: var(--tile);
+  aspect-ratio: 3 / 4;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.wall-tile.is-landscape {
+  aspect-ratio: 3 / 2;
+}
+
+.wall-art {
+  position: absolute;
+  inset: 0;
+}
+
+.wall-tile p {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  margin: 0;
+  padding: 2rem 0.9rem 0.7rem;
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.85));
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
+.wall-tile p > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wall-tile p span {
+  color: var(--text-2);
+}
+
+.wall-credits {
+  display: grid;
+  gap: 0.6rem;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.wall-credits p {
+  margin: 0;
+}
+
+.wall-credits summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--text);
+}
+
+.wall-credits ul {
+  columns: 22rem;
+  column-gap: 2rem;
+  margin: 0.8rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wall-credits li {
+  break-inside: avoid;
+  margin-bottom: 0.4rem;
+}
+
 /* ================================================================ Demo CTA */
 
 .demo-cta {
@@ -1000,6 +1204,15 @@
   }
 
   .stats-ring {
+    animation: none;
+  }
+
+  /* Held still and scrolled by hand instead. */
+  .wall-row {
+    overflow-x: auto;
+  }
+
+  .wall-track {
     animation: none;
   }
 }
