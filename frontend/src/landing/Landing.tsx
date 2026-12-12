@@ -261,7 +261,7 @@ function Features() {
         word="UPLOAD"
         color="var(--pink)"
         title={['Scan, film,', 'send. Done.']}
-        text="Fans open the event's link from a QR code and send what they filmed, straight from the phone's browser. No app, no password, and uploads carry on after the signal drops."
+        text="Fans open the event's link from a QR code and send what they filmed, straight from the phone's browser. Fans verify their email without a password, and uploads carry on after the signal drops."
         to="/e/FestivalMainStage"
         cta="Try the upload page"
       >

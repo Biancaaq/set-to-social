@@ -393,60 +393,9 @@ def test_confirm_persists_only_after_explicit_action(
         ] == [first]
 
 
-def test_dm_verification_uses_signed_webhook_and_one_time_code(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from app import instagram_verification
-
-    settings = _make_settings()
-    for name in ("app_secret", "invite_secret", "access_token", "account_id"):
-        monkeypatch.setenv("INSTAGRAM_" + name.upper(), getattr(settings, name))
-    fake = FakeInstagramClient({"wrong": "someone_else", "right": "festival_fan"})
-    monkeypatch.setattr(instagram_verification, "InstagramClient", lambda _: fake)
-
-    base = "/api/instagram/verification"
-    challenge = client.post(base + "/start", json={"username": "@Festival_Fan"}).json()
-
-    def incoming(sender: str, *, signed: bool = True):
-        raw = json.dumps(
-            {
-                "object": "instagram",
-                "entry": [
-                    {
-                        "messaging": [
-                            {
-                                "sender": {"id": sender},
-                                "recipient": {"id": settings.account_id},
-                                "message": {"text": challenge["phrase"]},
-                            }
-                        ]
-                    }
-                ],
-            }
-        ).encode()
-        sig = _sign_body(raw, settings.app_secret) if signed else "sha256=invalid"
-        return client.post(
-            "/api/webhooks/instagram", content=raw, headers={"X-Hub-Signature-256": sig}
+def test_old_dm_verification_routes_are_removed(client: TestClient) -> None:
+    for path in ("start", "confirm"):
+        assert (
+            client.post(f"/api/instagram/verification/{path}", json={}).status_code
+            == 404
         )
-
-    assert incoming("right", signed=False).status_code == 403
-    assert incoming("wrong").status_code == 200
-    assert not fake.sent_messages
-    assert incoming("right").status_code == 200
-    assert incoming("right").status_code == 200
-    [(recipient, message)] = fake.sent_messages
-    assert recipient == "right"
-    code = message.split("code is ")[1][:6]
-    assert len(code) == 6 and code.isdigit()
-    response = client.post(
-        base + "/confirm", json={"key": challenge["key"], "code": code}
-    )
-    assert response.status_code == 200
-    invite = verify_invite_token(response.json()["token"], settings.invite_secret)
-    assert (invite.igsid, invite.username) == ("right", "festival_fan")
-    assert (
-        client.post(
-            base + "/confirm", json={"key": challenge["key"], "code": code}
-        ).status_code
-        == 400
-    )

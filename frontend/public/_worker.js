@@ -6,7 +6,7 @@ const publicRoutes = new Set([
 // The QR flow is public; FastAPI checks per-clip bearer tokens on resume and preview.
 const visitorUploadRoutes = [
   /^POST \/api\/instagram\/invite\/(preview|confirm)$/,
-  /^POST \/api\/instagram\/verification\/(start|confirm)$/,
+  /^(GET|DELETE) \/api\/events\/me\/clips$/,
   /^GET \/api\/events\/(?:%23)?[a-zA-Z0-9_-]+$/,
   /^POST \/api\/events\/(?:%23)?[a-zA-Z0-9_-]+\/clips$/,
   /^(GET|PATCH) \/api\/clips\/[a-f0-9]{32}\/upload$/,
@@ -28,6 +28,9 @@ const backendAdminRoutes = [
   /^GET \/api\/admin\/clips\/[a-f0-9]{32}\/preview$/,
 ]
 const organizerCookie = '__Secure-ssc_staff'
+const fanVideoCookie = '__Secure-ssc_fan_video'
+const fanVideosPath = '/api/events/me/clips'
+const fanPreview = /^GET \/api\/clips\/[a-f0-9]{32}\/preview$/
 
 const bytes = value => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))
 const decode = value => JSON.parse(new TextDecoder().decode(bytes(value)))
@@ -86,6 +89,12 @@ export default {
       if (cookie) headers.set('Cookie', cookie)
       if (request.headers.has('Origin')) headers.set('Origin', request.headers.get('Origin'))
     }
+    const fanVideos = path === fanVideosPath && ['GET', 'DELETE'].includes(request.method)
+    if (fanVideos || fanPreview.test(route)) {
+      const cookie = (request.headers.get('Cookie') || '').split(';')
+        .map(part => part.trim()).find(part => /^__Secure-ssc_fan_video=[a-zA-Z0-9_-]{43}$/.test(part))
+      if (cookie) headers.set('Cookie', cookie)
+    }
     try {
       const result = await fetch(env.API_ORIGIN + path + url.search, {
         method: request.method, headers, body: request.body, redirect: 'manual', cache: 'no-store',
@@ -99,6 +108,10 @@ export default {
           (path === '/api/admin/session' || path === '/api/admin/logout')) {
         const cookie = result.headers.get('Set-Cookie')
         if (cookie?.startsWith(organizerCookie + '=')) out.set('Set-Cookie', cookie)
+      }
+      if (fanVideos) {
+        const cookie = result.headers.get('Set-Cookie')
+        if (cookie?.startsWith(fanVideoCookie + '=')) out.set('Set-Cookie', cookie)
       }
       return new Response(result.body, { status: result.status, headers: out })
     } catch {

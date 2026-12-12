@@ -15,7 +15,7 @@ env.SETTOSOCIAL_SITE_ORIGIN = 'http://localhost:5173'
 env.APP_BASE_URL = 'http://localhost:5173'
 
 const api = spawn('uv', [
-  'run', '--locked', 'uvicorn', 'app.main:app', '--host', '127.0.0.1',
+  'run', '--locked', 'uvicorn', 'app.local_dev:app', '--host', '127.0.0.1',
   '--port', '8001', '--reload', '--reload-dir', 'app',
 ], { cwd: backend, env, stdio: 'inherit' })
 

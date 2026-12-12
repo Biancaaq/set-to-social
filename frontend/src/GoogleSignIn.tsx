@@ -52,7 +52,7 @@ export function GoogleSignIn() {
   return (
     <section aria-label="Organizer sign-in">
       <h2>Organizer access</h2>
-      <p>Sign in to your account. Fans do not need an account to submit footage.</p>
+      <p>Sign in to your account. Fans verify their email separately on the upload page.</p>
       {user && <p>Signed in as {user.displayName || user.email || 'Google user'}.</p>}
       <button type="button" onClick={toggleSession} disabled={!auth || !ready || busy}>
         {busy ? 'Please wait…' : user ? 'Sign out' : 'Continue with Google'}

@@ -17,6 +17,7 @@ const Footage = lazy(() => import('./staff/Footage'))
 const Review = lazy(() => import('./staff/Review'))
 const StaffSync = lazy(() => import('./staff/Sync'))
 const Wrapped = lazy(() => import('./wrapped/Wrapped'))
+const MyVideos = lazy(() => import('./upload/MyVideos'))
 
 function Screen({ path }: { path: string }) {
   // Preserve the main-branch staff sync screen inside the redesigned router.
@@ -26,6 +27,7 @@ function Screen({ path }: { path: string }) {
   const upload = path.match(/^\/e\/([^/]+)\/?$/)
   if (upload) return <UploadPage hashtag={decodeURIComponent(upload[1])} />
   if (localDev && /^\/(?:admin|signup|staff\/(?:access|submissions|sync))\/?$/.test(path)) return <LocalOnlyNotice />
+  if (/^\/my-videos\/?$/.test(path)) return localDev ? <LocalOnlyNotice /> : <MyVideos />
   if (/^\/admin\/?$/.test(path)) return <AdminPage />
   if (/^\/staff\/footage\/?$/.test(path)) return <Footage />
   if (/^\/staff\/review\/?$/.test(path)) return <Review />

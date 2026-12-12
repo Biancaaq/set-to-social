@@ -30,7 +30,7 @@ export default function StaffHub() {
           ) : (
             <section aria-label="Organizer sign-in">
               <h2>Organizer access</h2>
-              <p>Sign in to your account. Fans do not need an account to submit footage.</p>
+              <p>Sign in to your account. Fans verify their email separately on the upload page.</p>
               <button type="button" disabled>
                 Continue with Google
               </button>
