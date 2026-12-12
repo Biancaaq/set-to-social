@@ -36,9 +36,12 @@ http://localhost:5173/admin lists every uploaded clip and makes the event's vide
 with the finished video at the top. It has no sign-in by default, so anyone who can reach
 the server can see every clip. Set `SETTOSOCIAL_ADMIN_KEY` to require that key.
 
-A video needs at least two processed clips (from two different people once sync exists). Audio sync isn't built yet
-(`backend/app/pipeline/sync.py` is a placeholder), so every clip is placed at the start of
-the music and the longest clip's sound is used: the angles won't line up in time.
+A video needs processed clips from at least two different people. Each clip is placed on
+the music's timeline by matching its sound to the longest clip's (`backend/app/pipeline/sync.py`,
+which uses `backend/app/sync`). A clip that can't be matched with confidence, or drifts too
+far, is left out of the video instead of being guessed. There's no soundboard upload in the
+dashboard yet, so the longest clip's sound is the music; the sync screen at
+`/e/<hashtag>/sync` can use a soundboard recording.
 
 #### Choosing the segments
 
