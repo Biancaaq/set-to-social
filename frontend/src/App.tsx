@@ -28,7 +28,7 @@ function Screen({ path }: { path: string }) {
   const upload = path.match(/^\/e\/([^/]+)\/?$/)
   if (upload) return <UploadPage key={upload[1]} hashtag={decodeURIComponent(upload[1])} />
   if (localDev && /^\/(?:signup|staff\/(?:access|submissions))\/?$/.test(path)) return <LocalOnlyNotice />
-  if (/^\/my-videos\/?$/.test(path)) return localDev ? <LocalOnlyNotice /> : <MyVideos />
+  if (/^\/my-videos\/?$/.test(path)) return <MyVideos />
   if (/^\/admin\/?$/.test(path)) return <AdminPage />
   if (/^\/staff\/footage\/?$/.test(path)) return <Footage />
   if (/^\/staff\/review\/?$/.test(path)) return <Review />
@@ -77,7 +77,7 @@ export default function App() {
     <>
       <SiteHeader />
       <Suspense fallback={<div className="screen-loading" />}>
-        {/^\/staff(?:\/|$)/.test(path)
+        {(/^\/staff(?:\/|$)/.test(path) || /^\/my-videos\/?$/.test(path))
           ? <StaffArea><Screen path={path} /></StaffArea>
           : <Screen path={path} />}
       </Suspense>

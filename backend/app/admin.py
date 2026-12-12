@@ -5,12 +5,13 @@ import sqlite3
 from collections import Counter
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from app import demo, edit
 from app.db import get_db, now
+from app.my_uploads import PLAYABLE
 from app.pipeline import sync
 from app.settings import data_dir
 from app.staff_auth import require_internal_staff
@@ -34,9 +35,16 @@ def find_event(conn: sqlite3.Connection, hashtag: str) -> sqlite3.Row:
 
 
 @router.get("/events")
-def events(conn: Db) -> list[dict]:
-    """The event with the newest footage first, which the screens open by default. Events
-    without footage come last."""
+def events(
+    conn: Db,
+    response: Response,
+    view: Literal["events", "uploads"] = "events",
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+) -> list[dict] | dict:
+    """Keep the pipeline event picker; optionally list uploaded clips across all events."""
+    response.headers["Cache-Control"] = "private, no-store"
+    if view == "uploads":
+        return all_uploads(conn, offset)
     rows = conn.execute(
         """
         SELECT e.name, e.hashtag
@@ -47,6 +55,35 @@ def events(conn: Db) -> list[dict]:
         """
     )
     return [dict(row) for row in rows]
+
+
+def all_uploads(conn: Db, offset: int) -> dict:
+    page_size = 24
+    rows = conn.execute(
+        """
+        SELECT c.id, c.original_name AS name, c.status, e.name AS event,
+               e.hashtag AS event_hashtag, p.handle AS uploader
+        FROM clips c JOIN contributors p ON p.id = c.contributor_id
+        JOIN events e ON e.id = p.event_id
+        ORDER BY c.created_at DESC, c.id DESC
+        LIMIT ? OFFSET ?
+        """,
+        (page_size + 1, offset),
+    ).fetchall()
+    return {
+        "clips": [
+            dict(row)
+            | {
+                "video_url": (
+                    f"/api/admin/clips/{row['id']}/preview?source=playback"
+                    if row["status"] in PLAYABLE
+                    else None
+                )
+            }
+            for row in rows[:page_size]
+        ],
+        "next_offset": offset + page_size if len(rows) > page_size else None,
+    }
 
 
 def why_not(
@@ -422,14 +459,32 @@ def cancel_selection(render_id: int, conn: Db) -> dict:
 
 
 @router.get("/clips/{clip_id}/preview")
-def clip_preview(clip_id: str, conn: Db, request: Request) -> FileResponse:
+def clip_preview(
+    clip_id: str,
+    conn: Db,
+    request: Request,
+    source: Literal["preview", "playback"] = "preview",
+) -> FileResponse:
     clip = conn.execute(
-        "SELECT preview_key FROM clips WHERE id = ?", (clip_id,)
+        "SELECT preview_key, storage_key, status FROM clips WHERE id = ?", (clip_id,)
     ).fetchone()
-    if clip is None or not clip["preview_key"]:
-        raise HTTPException(404, detail={"message": "This clip has no preview."})
-    path = request.app.state.storage.path(clip["preview_key"])
-    return FileResponse(path, media_type="video/mp4")
+    missing = HTTPException(404, detail={"message": "This clip has no preview."})
+    if clip is None:
+        raise missing
+    key = clip["preview_key"]
+    if source == "playback":
+        if clip["status"] not in PLAYABLE:
+            raise missing
+        key = key or clip["storage_key"]
+    if not key:
+        raise missing
+    path = request.app.state.storage.path(key)
+    if not path.is_file():
+        raise missing
+    content_type = "video/quicktime" if path.suffix.lower() == ".mov" else "video/mp4"
+    return FileResponse(
+        path, media_type=content_type, headers={"Cache-Control": "private, no-store"}
+    )
 
 
 @router.get("/renders/{render_id}/video")

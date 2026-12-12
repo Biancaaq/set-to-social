@@ -132,6 +132,7 @@ export default function AdminPage() {
             {events.map((event) => <option key={event.hashtag} value={event.hashtag}>{event.name}</option>)}
           </select>
         )}
+        {internal && <Link to="/my-videos?view=all" className="pill pill-ghost pill-sm">All uploads</Link>}
         {!demo && <button type="button" onClick={() => void endSession()}>Sign out</button>}
       </header>
       {error && <p role="alert">{error}</p>}

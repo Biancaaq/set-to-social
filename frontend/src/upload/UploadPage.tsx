@@ -5,6 +5,8 @@ import { getDeviceId } from './device'
 import { checkFile, formatBytes, readDuration, uploadFile, type Phase } from './uploader'
 import { ClipArt } from '../ui/ClipArt'
 import { Link } from '../ui/router'
+import { navigate } from '../ui/navigation'
+import { Pill, PillLink } from '../ui/Pill'
 import type { User } from '@firebase/auth'
 import { localDev } from '../localDev'
 import { UploadEmail } from './UploadEmail'
@@ -71,6 +73,15 @@ export default function UploadPage({ hashtag, embedded = false, onClipSent }: {
   const nextId = useRef(1)
   const running = useRef(false)
   const [tick, setTick] = useState(0)
+  const [stayHere, setStayHere] = useState(false)
+  const sentCount = items.filter(item => item.state === 'done').length
+  const canOpenLibrary = !embedded && !localDev && Boolean(emailUser)
+  const openingLibrary = canOpenLibrary && !stayHere && sentCount > 0 && sentCount === items.length
+  useEffect(() => {
+    if (!openingLibrary) return
+    const timer = window.setTimeout(() => navigate('/my-videos'), 5000)
+    return () => window.clearTimeout(timer)
+  }, [openingLibrary]);
 
   const update = (id: number, change: Partial<Item>) =>
     setItems((list) => list.map((item) => (item.id === id ? { ...item, ...change } : item)))
@@ -231,6 +242,17 @@ export default function UploadPage({ hashtag, embedded = false, onClipSent }: {
             {formatBytes(limits.max_bytes)} each
           </p>
         </section>
+
+        {canOpenLibrary && sentCount > 0 && <section className="upload-complete">
+          <div role="status">
+            <h2>{sentCount === 1 ? '1 video uploaded' : `${sentCount} videos uploaded`}</h2>
+            <p>{openingLibrary ? 'Opening My videos in five seconds.' : 'Find your sent clips in My videos.'}</p>
+          </div>
+          <div className="upload-email-actions">
+            <PillLink to="/my-videos" size="sm">View my videos</PillLink>
+            {openingLibrary && <Pill type="button" variant="ghost" size="sm" onClick={() => setStayHere(true)}>Stay here</Pill>}
+          </div>
+        </section>}
 
         {items.length > 0 && (
           <ul className="upload-list">

@@ -52,9 +52,14 @@ both the frontend and backend. Staff authentication remains Google-only.
 
 The upload page stays public, but only a verified Firebase email can start an upload. Fans who
 arrive directly type their Instagram username; signed Story invitations still prefill it.
-There is no code to send to the Instagram page. **My videos** lists and plays clips associated
-with the signed-in Firebase account. Legacy uploads without a verified owner are not assigned
-by username or by previously typed email.
+There is no code to send to the Instagram page. Once a fan's whole batch is sent, the upload page
+offers **My videos** and opens it automatically unless the fan chooses to stay. **My videos** lists
+and plays clips associated with the signed-in Firebase account. Legacy uploads without a verified
+owner are not assigned by username or by previously typed email.
+
+In Staff, **All uploads** opens the same library in the admin view, with clips across events and
+links back into Alex's event upload pipeline. The backend verifies the organizer session and
+role before listing clips or serving playback.
 
 Production keeps its current settings and Firebase project. Vite builds still accept `VITE_*` settings from the root environment; never put secrets in variables with that prefix.
 

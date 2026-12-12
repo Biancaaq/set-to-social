@@ -68,6 +68,7 @@ export function StaffShell({
             {tab.label}
           </Link>
         ))}
+        {canViewSubmissions(access) && <Link to="/my-videos?view=all" className="staff-tab">All uploads</Link>}
       </nav>
       {pipeline?.data && step && <StepStrip data={pipeline.data} current={step} />}
       <div className="wrap staff-body">{children}</div>
