@@ -35,49 +35,49 @@ def add_clip(root: Path, preview: bytes | None) -> None:
         path.write_bytes(preview)
 
 
-def wait_until_done(client: TestClient) -> dict:
+def wait_until_done(staff: TestClient) -> dict:
     for _ in range(100):
-        state = client.get(f"/api/sync/events/{HASHTAG}/status").json()
+        state = staff.get(f"/api/admin/sync/events/{HASHTAG}/status").json()
         if not state["running"]:
             return state
         time.sleep(0.02)
     raise AssertionError("sync never finished")
 
 
-def test_results_are_missing_until_sync_has_run(client: TestClient) -> None:
-    response = client.get(f"/api/sync/events/{HASHTAG}/results")
+def test_results_are_missing_until_sync_has_run(staff: TestClient) -> None:
+    response = staff.get(f"/api/admin/sync/events/{HASHTAG}/results")
 
     assert response.status_code == 404
 
 
-def test_unknown_event_is_not_found(client: TestClient) -> None:
-    assert client.get("/api/sync/events/Nope/results").status_code == 404
-    assert client.get("/api/sync/events/Nope/status").status_code == 404
-    assert client.post("/api/sync/events/Nope/run").status_code == 404
+def test_unknown_event_is_not_found(staff: TestClient) -> None:
+    assert staff.get("/api/admin/sync/events/Nope/results").status_code == 404
+    assert staff.get("/api/admin/sync/events/Nope/status").status_code == 404
+    assert staff.post("/api/admin/sync/events/Nope/run").status_code == 404
 
 
-def test_saved_results_are_returned(client: TestClient, tmp_path: Path) -> None:
+def test_saved_results_are_returned(staff: TestClient, tmp_path: Path) -> None:
     report = {"groups": [], "unsynced": [], "links": [], "conflicts": []}
     path = result_path(tmp_path, 1)
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps(report), encoding="utf-8")
 
-    response = client.get(f"/api/sync/events/{HASHTAG}/results")
+    response = staff.get(f"/api/admin/sync/events/{HASHTAG}/results")
 
     assert response.status_code == 200
     # Results saved before there was a soundboard mode are read as matched clip to clip.
     assert response.json() == {**report, "mode": "clips"}
 
 
-def test_run_needs_ffmpeg(client: TestClient) -> None:
-    response = client.post(f"/api/sync/events/{HASHTAG}/run")
+def test_run_needs_ffmpeg(staff: TestClient) -> None:
+    response = staff.post(f"/api/admin/sync/events/{HASHTAG}/run")
 
     assert response.status_code == 503
     assert "ffmpeg" in response.json()["detail"]["message"]
 
 
 def test_run_reports_progress_and_finishes(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    staff: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def fake(root: Path, event_id: int, progress) -> dict:
         progress(3, 6)
@@ -86,8 +86,8 @@ def test_run_reports_progress_and_finishes(
     monkeypatch.setattr(routes, "find_ffmpeg", lambda: "ffmpeg")
     monkeypatch.setattr(routes, "run_event_sync", fake)
 
-    started = client.post(f"/api/sync/events/{HASHTAG}/run")
-    state = wait_until_done(client)
+    started = staff.post(f"/api/admin/sync/events/{HASHTAG}/run")
+    state = wait_until_done(staff)
 
     assert started.status_code == 202
     assert state == {
@@ -100,7 +100,7 @@ def test_run_reports_progress_and_finishes(
 
 
 def test_a_failed_run_says_why(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    staff: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def broken(root: Path, event_id: int, progress) -> dict:
         raise RuntimeError("clip x has no audio")
@@ -108,14 +108,14 @@ def test_a_failed_run_says_why(
     monkeypatch.setattr(routes, "find_ffmpeg", lambda: "ffmpeg")
     monkeypatch.setattr(routes, "run_event_sync", broken)
 
-    client.post(f"/api/sync/events/{HASHTAG}/run")
-    state = wait_until_done(client)
+    staff.post(f"/api/admin/sync/events/{HASHTAG}/run")
+    state = wait_until_done(staff)
 
     assert state["error"] == "clip x has no audio"
 
 
 def test_a_second_run_is_refused_while_one_is_running(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    staff: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import threading
 
@@ -127,20 +127,20 @@ def test_a_second_run_is_refused_while_one_is_running(
         lambda root, event_id, progress: release.wait(5) and {},
     )
 
-    first = client.post(f"/api/sync/events/{HASHTAG}/run")
-    second = client.post(f"/api/sync/events/{HASHTAG}/run")
+    first = staff.post(f"/api/admin/sync/events/{HASHTAG}/run")
+    second = staff.post(f"/api/admin/sync/events/{HASHTAG}/run")
     release.set()
-    wait_until_done(client)
+    wait_until_done(staff)
 
     assert (first.status_code, second.status_code) == (202, 409)
 
 
-def test_preview_supports_seeking(client: TestClient, tmp_path: Path) -> None:
+def test_preview_supports_seeking(staff: TestClient, tmp_path: Path) -> None:
     add_clip(tmp_path, preview=bytes(range(100)))
 
-    whole = client.get(f"/api/sync/clips/{CLIP_ID}/preview")
-    part = client.get(
-        f"/api/sync/clips/{CLIP_ID}/preview", headers={"Range": "bytes=10-19"}
+    whole = staff.get(f"/api/admin/sync/clips/{CLIP_ID}/preview")
+    part = staff.get(
+        f"/api/admin/sync/clips/{CLIP_ID}/preview", headers={"Range": "bytes=10-19"}
     )
 
     assert whole.status_code == 200
@@ -150,20 +150,20 @@ def test_preview_supports_seeking(client: TestClient, tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("clip_id", ["../../app.db", "nothex", "cd" * 16])
-def test_preview_rejects_bad_or_unknown_ids(client: TestClient, clip_id: str) -> None:
-    assert client.get(f"/api/sync/clips/{clip_id}/preview").status_code == 404
+def test_preview_rejects_bad_or_unknown_ids(staff: TestClient, clip_id: str) -> None:
+    assert staff.get(f"/api/admin/sync/clips/{clip_id}/preview").status_code == 404
 
 
 def test_preview_of_a_clip_without_a_copy_is_not_found(
-    client: TestClient, tmp_path: Path
+    staff: TestClient, tmp_path: Path
 ) -> None:
     add_clip(tmp_path, preview=None)
 
-    assert client.get(f"/api/sync/clips/{CLIP_ID}/preview").status_code == 404
+    assert staff.get(f"/api/admin/sync/clips/{CLIP_ID}/preview").status_code == 404
 
 
 def test_a_nudge_is_saved_and_shown_with_the_results(
-    client: TestClient, tmp_path: Path
+    staff: TestClient, tmp_path: Path
 ) -> None:
     add_clip(tmp_path, preview=None)
     report = {
@@ -178,10 +178,10 @@ def test_a_nudge_is_saved_and_shown_with_the_results(
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps(report), encoding="utf-8")
 
-    saved = client.put(f"/api/sync/clips/{CLIP_ID}/nudge", json={"nudge_ms": -120})
-    shown = client.get(f"/api/sync/events/{HASHTAG}/results").json()
-    client.put(f"/api/sync/clips/{CLIP_ID}/nudge", json={"nudge_ms": 0})
-    cleared = client.get(f"/api/sync/events/{HASHTAG}/results").json()
+    saved = staff.put(f"/api/admin/sync/clips/{CLIP_ID}/nudge", json={"nudge_ms": -120})
+    shown = staff.get(f"/api/admin/sync/events/{HASHTAG}/results").json()
+    staff.put(f"/api/admin/sync/clips/{CLIP_ID}/nudge", json={"nudge_ms": 0})
+    cleared = staff.get(f"/api/admin/sync/events/{HASHTAG}/results").json()
 
     assert saved.status_code == 200
     assert shown["groups"][0]["clips"][0]["nudge"] == pytest.approx(-0.12)
@@ -190,38 +190,42 @@ def test_a_nudge_is_saved_and_shown_with_the_results(
 
 @pytest.mark.parametrize("ms", [201, -201])
 def test_a_nudge_beyond_200_ms_is_refused(
-    client: TestClient, tmp_path: Path, ms: int
+    staff: TestClient, tmp_path: Path, ms: int
 ) -> None:
     add_clip(tmp_path, preview=None)
 
-    response = client.put(f"/api/sync/clips/{CLIP_ID}/nudge", json={"nudge_ms": ms})
+    response = staff.put(
+        f"/api/admin/sync/clips/{CLIP_ID}/nudge", json={"nudge_ms": ms}
+    )
 
     assert response.status_code == 422
 
 
-def test_nudging_an_unknown_clip_is_not_found(client: TestClient) -> None:
-    response = client.put(f"/api/sync/clips/{'cd' * 16}/nudge", json={"nudge_ms": 5})
+def test_nudging_an_unknown_clip_is_not_found(staff: TestClient) -> None:
+    response = staff.put(
+        f"/api/admin/sync/clips/{'cd' * 16}/nudge", json={"nudge_ms": 5}
+    )
 
     assert response.status_code == 404
 
 
-def test_a_soundboard_recording_can_be_uploaded_and_removed(client: TestClient) -> None:
-    url = f"/api/sync/events/{HASHTAG}"
+def test_a_soundboard_recording_can_be_uploaded_and_removed(staff: TestClient) -> None:
+    url = f"/api/admin/sync/events/{HASHTAG}"
 
-    put = client.put(f"{url}/reference", content=b"RIFF" + bytes(1000))
-    after_put = client.get(f"{url}/status").json()["has_reference"]
-    delete = client.delete(f"{url}/reference")
-    after_delete = client.get(f"{url}/status").json()["has_reference"]
+    put = staff.put(f"{url}/reference", content=b"RIFF" + bytes(1000))
+    after_put = staff.get(f"{url}/status").json()["has_reference"]
+    delete = staff.delete(f"{url}/reference")
+    after_delete = staff.get(f"{url}/status").json()["has_reference"]
 
     assert (put.status_code, delete.status_code) == (204, 204)
     assert (after_put, after_delete) == (True, False)
 
 
-def test_an_empty_recording_is_refused(client: TestClient) -> None:
-    response = client.put(f"/api/sync/events/{HASHTAG}/reference", content=b"")
+def test_an_empty_recording_is_refused(staff: TestClient) -> None:
+    response = staff.put(f"/api/admin/sync/events/{HASHTAG}/reference", content=b"")
 
     assert response.status_code == 422
     assert (
-        client.get(f"/api/sync/events/{HASHTAG}/status").json()["has_reference"]
+        staff.get(f"/api/admin/sync/events/{HASHTAG}/status").json()["has_reference"]
         is False
     )

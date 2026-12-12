@@ -73,7 +73,7 @@ def test_google_visitor_can_only_read_sanitized_live_counts(
     assert client.post("/api/admin/events/FestivalMainStage/renders").status_code == 403
 
 
-def test_owner_can_grant_or_downgrade_and_only_owner_can_write(
+def test_owner_can_grant_or_downgrade_and_admins_run_the_event(
     client: TestClient, firebase
 ):
     assert login(client, OWNER).json()["can_manage_access"] is True
@@ -113,7 +113,8 @@ def test_owner_can_grant_or_downgrade_and_only_owner_can_write(
     assert login(client, VISITOR).json()["role"] == "admin"
     admin_cookie = client.cookies.get(staff_auth.COOKIE)
     assert client.get("/api/admin/events/FestivalMainStage").status_code == 200
-    assert client.post("/api/admin/events/FestivalMainStage/renders").status_code == 403
+    # An admin may request a video; it fails here for lack of clips, not for lack of role.
+    assert client.post("/api/admin/events/FestivalMainStage/renders").status_code == 409
     assert (
         client.post(
             "/api/admin/access", json={"email": "other@example.org", "role": "admin"}

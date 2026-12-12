@@ -49,18 +49,21 @@ export type SyncStatus = {
   has_reference: boolean
 }
 
-const base = (hashtag: string) => `/api/sync/events/${encodeURIComponent(hashtag)}`
+const base = (hashtag: string) => `/api/admin/sync/events/${encodeURIComponent(hashtag)}`
 
-export const previewUrl = (clipId: string) => `/api/sync/clips/${clipId}/preview`
+export const previewUrl = (clipId: string) => `/api/admin/sync/clips/${clipId}/preview`
 
 /** The API didn't answer: it is still starting, or down. Worth trying again. */
 export class Unreachable extends Error {}
+
+export const SIGN_IN_MESSAGE = 'Sign in as staff first, then come back to this page.'
 
 async function failure(res: Response): Promise<Error> {
   const body = (await res.json().catch(() => null)) as { detail?: unknown } | null
   const detail = body?.detail
   // While the API starts, the dev server's proxy answers with a bare 5xx.
   if (res.status >= 500 && detail === undefined) return new Unreachable('The server is not answering.')
+  if (res.status === 401) return new Error(SIGN_IN_MESSAGE)
   if (typeof detail === 'string') return new Error(detail)
   const message = (detail as { message?: unknown } | undefined)?.message
   return new Error(typeof message === 'string' ? message : `Something went wrong (${res.status}).`)
@@ -96,7 +99,7 @@ export async function runSync(hashtag: string): Promise<SyncStatus> {
 
 /** Saves staff's correction for a clip, in whole milliseconds, up to 200 either way. */
 export async function saveNudge(clipId: string, ms: number): Promise<void> {
-  const res = await send(`/api/sync/clips/${clipId}/nudge`, {
+  const res = await send(`/api/admin/sync/clips/${clipId}/nudge`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ nudge_ms: ms }),

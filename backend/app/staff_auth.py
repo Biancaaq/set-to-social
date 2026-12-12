@@ -40,7 +40,7 @@ class Staff:
         return {
             "email": self.email,
             "role": self.role,
-            "can_edit": self.role == "owner",
+            "can_edit": self.role in {"admin", "owner"},
             "can_manage_access": self.role == "owner",
         }
 
@@ -182,11 +182,11 @@ def require_owner(staff: StaffSession) -> None:
         raise failure(403, "Only an owner can make this change.")
 
 
-def require_internal_staff(request: Request, staff: StaffSession) -> None:
+def require_internal_staff(staff: StaffSession) -> None:
+    # Admins run the event: sync, choosing segments, making the video. Only an owner
+    # decides who is an admin (`require_owner`, on the access routes).
     if staff.role not in {"admin", "owner"}:
         raise failure(403, "This area is only available to staff.")
-    if request.method not in {"GET", "HEAD"}:
-        require_owner(staff)
 
 
 @router.post("/session")
