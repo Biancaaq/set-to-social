@@ -1,13 +1,19 @@
-# Set-to-Social deployment
+# Deploying Set-to-Social
 
-This repository currently has no frontend to publish. The workflow is ready for an npm-built static frontend. It validates pull requests and can publish only the exact main checkout after a successful build. Pull requests never receive deployment credentials.
+The existing [Web CI and Cloudflare Pages](.github/workflows/web.yml) workflow checks pull requests and builds the Vite app from `frontend/`. Production deployment runs on `main` only and is disabled until `CLOUDFLARE_PAGES_ENABLED=true`. No manual upload is needed after setup.
 
-## Enable production
+## Firebase Google sign-in
 
-1. The repository owner protects main: require pull requests, one teammate's approval, and the Web CI check once GitHub has seen it. Disable force pushes and deletion. Keep this repository private; if the plan cannot enforce protection, leave production disabled until the team has a qualifying plan or repository.
-2. In [Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/direct-upload/), create a Direct Upload project named set-to-social with production branch main. Attach set-to-social.thrivesolution.ro under Custom domains after the first successful upload. Use this new project only; do not edit the existing ThriveSolution records.
-3. Set the GitHub Actions variable CLOUDFLARE_ACCOUNT_ID and secret CLOUDFLARE_PAGES_API_TOKEN (Pages Write only on the target Cloudflare account). Never reuse an account-wide admin key. If the team prefers not to store a Cloudflare token in this shared repository, use the Cloudflare Git integration authorized by the repository owner instead; don't enable both deployment paths.
-4. Commit the frontend package.json and package-lock.json, with an npm run build script that emits index.html. Set WEB_ROOT if the frontend is in a subdirectory, and WEB_OUTPUT if it builds somewhere other than dist (relative to WEB_ROOT).
-5. After protection is enforced and the team is ready to publish, set CLOUDFLARE_PAGES_ENABLED to true and run the workflow on main or merge a reviewed PR. Verify the Pages production deployment and the custom-domain HTTPS response. Do not include private media, secrets or server code in the static build output.
+1. In Firebase project `set-to-social-35616`, register a Web app and enable **Authentication → Google**.
+2. Add `set-to-social.thrivesolution.ro` to **Authentication → Settings → Authorized domains**. For local sign-in add `localhost` if missing.
+3. Copy the Web SDK `apiKey` and `appId` into `frontend/.env.local` (see `frontend/.env.example`) and into GitHub Actions repository variables `VITE_FIREBASE_API_KEY` and `VITE_FIREBASE_APP_ID`. Never use a private key, service account, or OAuth client secret in Vite.
+4. Sign in as an organizer and sign out. This handles identity only: backend role checks and token verification must be added before protecting organizer data. Fan uploads don't require a Google account.
 
-For this hackathon, disclose AI assistance: Dot helped prepare this CI/deployment configuration.
+## Cloudflare Pages
+
+1. Create a Direct Upload Pages project named `set-to-social`, production branch `main`.
+2. Set GitHub Actions variable `CLOUDFLARE_ACCOUNT_ID`. A repository admin must create the `cloudflare-production` environment, restrict deployments to the `main` branch, and store `CLOUDFLARE_PAGES_API_TOKEN` there (Pages edit for the intended account only). Do not use a repository-wide deploy secret. Leave `WEB_ROOT` unset for `frontend`, and `WEB_OUTPUT` unset for `dist`.
+3. After Firebase is ready, enable `CLOUDFLARE_PAGES_ENABLED=true` and run the workflow on `main`. On success, add `set-to-social.thrivesolution.ro` as a custom domain in Pages and verify HTTPS and login.
+4. Pages serves the frontend only. FastAPI must be hosted separately before the production `/api/health` route can work.
+
+For local development run `npm run setup`, then `npm run dev` from the repository root.
