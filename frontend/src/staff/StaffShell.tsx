@@ -2,7 +2,7 @@ import { useContext, type ReactNode } from 'react'
 import { EVENT } from '../demo/data'
 import { usePath } from '../ui/navigation'
 import { Link } from '../ui/router'
-import { StaffAccessContext } from './staffAccessContext'
+import { canViewSubmissions, StaffAccessContext } from './staffAccessContext'
 import './staff.css'
 
 const TABS = [
@@ -29,9 +29,11 @@ export function StaffShell({
   children: ReactNode
 }) {
   const access = useContext(StaffAccessContext)
-  const tabs = access.kind === 'signed-in' && access.session.can_manage_access
-    ? [...TABS, { to: '/staff/access', label: 'Access' }]
-    : TABS
+  const tabs = [...TABS]
+  if (canViewSubmissions(access)) tabs.push({ to: '/staff/submissions', label: 'Submissions' })
+  if (access.kind === 'signed-in' && access.session.can_manage_access) {
+    tabs.push({ to: '/staff/access', label: 'Access' })
+  }
   const path = usePath().replace(/\/$/, '')
   return (
     <main className="page staff">
