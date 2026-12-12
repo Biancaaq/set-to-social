@@ -2,6 +2,7 @@ import { type ChangeEvent, useEffect, useRef, useState } from 'react'
 import { type EventInfo, NetworkError, getEvent, getPreview, getProgress } from './api'
 import { getDeviceId } from './device'
 import { checkFile, formatBytes, readDuration, uploadFile, type Phase } from './uploader'
+import { ClipArt } from '../ui/ClipArt'
 import './UploadPage.css'
 
 type Item = {
@@ -81,15 +82,15 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
 
   if (loadError) {
     return (
-      <main className="upload">
+      <main className="upload page">
         <p className="upload-error" role="alert">{loadError}</p>
       </main>
     )
   }
   if (!event) {
     return (
-      <main className="upload">
-        <p className="upload-muted">Loading…</p>
+      <main className="upload page">
+        <p className="upload-muted upload-loading">Loading…</p>
       </main>
     )
   }
@@ -131,14 +132,17 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
   )
 
   return (
-    <main className="upload">
+    <main className="upload page">
       <header className="upload-header">
-        <p className="upload-tag">#{event.hashtag}</p>
-        <h1>{event.name}</h1>
-        <p>
-          Send us your videos from tonight. The best moments become the official clip, and
-          you get your own recap of the night.
-        </p>
+        <ClipArt seed={7} className="upload-header-art" />
+        <div className="upload-header-copy">
+          <p className="upload-tag">#{event.hashtag}</p>
+          <h1 className="display">{event.name}</h1>
+          <p>
+            Send us your videos from tonight. The best moments become the official clip, and
+            you get your own recap of the night.
+          </p>
+        </div>
       </header>
 
       {!event.open && (
@@ -148,7 +152,7 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
       )}
 
       <section className="upload-card">
-        <label className={`upload-pick${canPick ? '' : ' is-disabled'}`}>
+        <label className={`pill pill-primary pill-lg upload-pick${canPick ? '' : ' is-disabled'}`}>
           <input
             type="file"
             accept="video/mp4,video/quicktime,.mp4,.mov"
