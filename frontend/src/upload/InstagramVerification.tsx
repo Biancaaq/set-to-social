@@ -21,12 +21,17 @@ export function InstagramVerification({ username, onVerified }: {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(challenge ? { key: challenge.key, code } : { username: username.trim() }),
       })
-      const data = await response.json()
+      const data = await response.json().catch(() => null)
       if (!response.ok) {
-        throw new Error(typeof data.detail === 'string' ? data.detail : 'Instagram verification is unavailable.')
+        throw new Error(typeof data?.detail === 'string' ? data.detail : 'Instagram verification is temporarily unavailable. Try again later.')
       }
-      if (challenge) onVerified(data.token)
-      else setChallenge(data)
+      if (challenge && typeof data?.token === 'string' && data.token) {
+        onVerified(data.token)
+      } else if (!challenge && typeof data?.phrase === 'string' && typeof data?.key === 'string') {
+        setChallenge({ phrase: data.phrase, key: data.key })
+      } else {
+        throw new Error('Instagram verification is temporarily unavailable. Try again later.')
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Instagram verification is unavailable.')
     } finally {
