@@ -185,13 +185,10 @@ video {
   --fill: var(--green);
 }
 
-/* Transparent with a gradient edge, fills white. */
+/* The quieter button: flat dark grey, fills white. */
 .pill-ghost {
   color: #fff;
-  background:
-    linear-gradient(var(--black), var(--black)) padding-box,
-    linear-gradient(170deg, rgb(255 255 255 / 0.45), rgb(255 255 255 / 0.06) 70%) border-box;
-  border: 1.5px solid transparent;
+  background: var(--surface-2);
 }
 
 /* Light grey, as in the feature sections. Fills white. */
@@ -226,21 +223,19 @@ video {
   width: 3rem;
   height: 3rem;
   border-radius: 50%;
-  border: 1.5px solid rgb(255 255 255 / 0.35);
-  background: rgb(0 0 0 / 0.55);
+  border: 0;
+  background: var(--surface-2);
   color: #fff;
   cursor: pointer;
-  backdrop-filter: blur(8px);
   transition:
     background var(--fast) var(--ease-out),
-    border-color var(--fast) var(--ease-out),
+    color var(--fast) var(--ease-out),
     transform var(--fast) var(--ease-out);
 }
 
 .round:hover {
   background: #fff;
   color: #000;
-  border-color: #fff;
 }
 
 .round:active {
