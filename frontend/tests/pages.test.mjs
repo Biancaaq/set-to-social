@@ -1,0 +1,69 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { generateKeyPairSync, sign } from 'node:crypto'
+import worker from '../public/_worker.js'
+
+const site = 'https://set-to-social.thrivesolution.ro'
+const env = {
+  API_ORIGIN: 'https://origin.thrivesolution.ro',
+  ORIGIN_CLIENT_ID: 'test-id', ORIGIN_CLIENT_SECRET: 'test-secret',
+  TEAM_ACCESS_NAME: 'demo', TEAM_ACCESS_AUD: 'upload',
+}
+const call = (path, init = {}, config = env) => worker.fetch(new Request(site + path, init), config)
+
+test('unknown paths, wrong methods, preview domains and missing credentials fail closed', async t => {
+  t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected fetch'))
+  for (const path of ['/api', '/api/docs', '/api/webhooks/instagram/', '/api/events/x/admin']) {
+    assert.equal((await call(path)).status, 404)
+  }
+  assert.equal((await call('/api/health', { method: 'POST' })).status, 404)
+  assert.equal((await worker.fetch(new Request('https://demo.pages.dev/api/health'), env)).status, 404)
+  assert.equal((await call('/api/health', {}, {})).status, 503)
+  assert.equal((await call('/api/events/demo')).status, 403)
+  assert.equal((await call('/api/instagram/invite?token=x')).status, 403)
+})
+
+test('webhook preserves raw body, query and signature, replaces credentials and blocks redirects', async t => {
+  const mock = t.mock.method(globalThis, 'fetch', () => Response.redirect('https://example.com'))
+  const res = await call('/api/webhooks/instagram?x=y', { method: 'POST', body: ' raw ', headers: {
+    cookie: 'private', 'cf-access-client-secret': 'fake', 'X-Hub-Signature-256': 'signature',
+  } })
+  assert.equal(res.status, 502)
+  const [url, init] = mock.mock.calls[0].arguments
+  assert.equal(url, env.API_ORIGIN + '/api/webhooks/instagram?x=y')
+  assert.equal(init.redirect, 'manual')
+  assert.equal(await new Response(init.body).text(), ' raw ')
+  assert.equal(init.headers.get('cookie'), null)
+  assert.equal(init.headers.get('cf-access-client-secret'), env.ORIGIN_CLIENT_SECRET)
+  assert.equal(init.headers.get('x-hub-signature-256'), 'signature')
+})
+
+test('only signed, current team JWTs can forward upload requests', async t => {
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const iss = 'https://demo.cloudflareaccess.com'
+  const encode = obj => Buffer.from(JSON.stringify(obj)).toString('base64url')
+  const jwt = extra => {
+    const data = encode({ kid: 'one', alg: 'RS256' }) + '.' + encode({
+      iss, aud: ['upload'], email: 'test@example.org', exp: Date.now()/1000 + 300, ...extra,
+    })
+    return data + '.' + sign('sha256', Buffer.from(data), privateKey).toString('base64url')
+  }
+  const mock = t.mock.method(globalThis, 'fetch', url => url.startsWith(iss + '/')
+    ? Response.json({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'one' }] })
+    : new Response('ok', { headers: { 'set-cookie': 'private' } }))
+  const upload = token => call('/api/clips/' + 'a'.repeat(32) + '/upload', {
+    method: 'PATCH', body: 'synthetic', headers: {
+      'Cf-Access-Jwt-Assertion': token, Authorization: 'Bearer demo', 'Upload-Offset': '0',
+    },
+  })
+  for (const token of ['bad', jwt({ exp: 1 }), jwt({ aud: ['other'] }), jwt({}).split('.').slice(0,2).join('.') + '.AAAA']) {
+    assert.equal((await upload(token)).status, 403)
+  }
+  const response = await upload(jwt({}))
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.has('set-cookie'), false)
+  const headers = mock.mock.calls.at(-1).arguments[1].headers
+  assert.equal(headers.get('authorization'), 'Bearer demo')
+  assert.equal(headers.get('upload-offset'), '0')
+  assert.equal(headers.has('Cf-Access-Jwt-Assertion'), false)
+})
