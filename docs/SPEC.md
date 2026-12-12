@@ -54,7 +54,7 @@ Roman numerals match the original whiteboard list. **All analysis runs on the co
 
 ### I. Collecting footage
 
-Each event has one hashtag (for example `#DemoFestMainStage`), which is its public identifier, and an upload page reached by QR code or link.
+Each event has one hashtag (for example `#FestivalMainStage`), which is its public identifier, and an upload page reached by QR code or link.
 
 - **I-1 [M]** A fan uploads from the phone browser. No app and no password.
 - **I-2 [M]** The fan gives an email (required) and an Instagram or TikTok handle (optional, used for credit).

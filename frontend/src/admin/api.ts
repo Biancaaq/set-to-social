@@ -93,8 +93,13 @@ export async function signOutOrganizer() {
 }
 export const getOverview = (signal?: AbortSignal) =>
   request<{ events: LiveEvent[] }>('/overview', { signal })
-export const grantAccess = (email: string, role: InvitedRole) =>
-  request<{ email: string; role: InvitedRole }>('/access', json('POST', { email, role }))
+export type MemberAction = 'grant' | 'suspend' | 'restore' | 'remove'
+export type AccessMember = { email: string; role: InvitedRole; status: 'active' | 'suspended' }
+export type AccessUpdate = { email: string; role: InvitedRole; status: AccessMember['status'] | 'removed' }
+export type AccessRoster = { owners: string[]; people: AccessMember[] }
+export const getAccessRoster = (signal?: AbortSignal) => request<AccessRoster>('/access', { signal })
+export const changeAccess = (email: string, action: MemberAction, role?: InvitedRole) =>
+  request<AccessUpdate>('/access', json('POST', { email, action, role }))
 export const getEvents = (signal?: AbortSignal) => request<EventName[]>('/events', { signal })
 
 export const getDashboard = (hashtag: string) =>

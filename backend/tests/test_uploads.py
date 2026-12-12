@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from app import db, media, uploads
 from app.main import app
 
-EVENT = "DemoFestMainStage"
+EVENT = "FestivalMainStage"
 FAN = "3f2b8c1e-9a4d-4e7b-8c2a-1d5e6f7a8b9c"
 OTHER_FAN = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
 
@@ -56,7 +56,7 @@ def send(client: TestClient, started: dict, data: bytes, offset: int):
 
 
 def test_event_info(client: TestClient) -> None:
-    res = client.get("/api/events/demofestmainstage")
+    res = client.get("/api/events/festivalmainstage")
     assert res.status_code == 200
     assert res.json()["hashtag"] == EVENT
 
@@ -190,7 +190,7 @@ def test_old_database_is_upgraded(
     conn = sqlite3.connect(tmp_path / "app.db")
     conn.executescript(OLD_CONTRIBUTORS + db.SCHEMA)
     conn.executescript("""
-        INSERT INTO events VALUES (1, 'DemoFest Main Stage', 'DemoFestMainStage', 'open', 'x');
+        INSERT INTO events VALUES (1, 'Festival Main Stage', 'FestivalMainStage', 'open', 'x');
         INSERT INTO contributors VALUES (7, 1, 'old@example.com', NULL, NULL, 'fan', 'v1', 'x', 'x');
         INSERT INTO clips (id, contributor_id, original_name, size_bytes, storage_key,
                            status, token_hash, created_at, updated_at)

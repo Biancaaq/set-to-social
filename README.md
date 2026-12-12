@@ -14,16 +14,19 @@ FastAPI backend (managed by [uv](https://docs.astral.sh/uv/)) and a React + Type
 git clone https://github.com/Biancaaq/set-to-social.git
 cd set-to-social
 npm run setup
+# Copy .env.example to .env at the repo root and fill in the values you need.
 npm run dev
 ```
 
+Use a single root `.env` next to `package.json`; `npm run dev` reads it for both FastAPI and Vite. Move any local values from `backend/.env` and `frontend/.env.local` into that root file, then restart both dev servers. Keep backend secrets unprefixed by `VITE_`, since those variables are public in the browser. Production continues to use its existing environment settings.
+
 - App: http://localhost:5173
-- Fan upload page for the demo event: http://localhost:5173/e/DemoFestMainStage
+- Fan upload page for the festival event: http://localhost:5173/e/FestivalMainStage
 - API docs: http://127.0.0.1:8000/docs
 
 The API keeps its SQLite database and uploaded videos in `backend/data/` (git-ignored).
 Set `SETTOSOCIAL_DATA_DIR` to put them somewhere else. A new database starts with one
-demo event, `#DemoFestMainStage`, until the event setup screen exists.
+festival event, `#FestivalMainStage`, until the event setup screen exists.
 
 Each upload gets a compressed copy (540p, 30 fps, about 1 Mbit/s) made with
 [ffmpeg](https://ffmpeg.org/download.html) by a background worker in the API. Put

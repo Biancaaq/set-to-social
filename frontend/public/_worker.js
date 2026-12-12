@@ -5,6 +5,7 @@ const publicRoutes = new Set([
 ])
 // The QR flow is public; FastAPI checks per-clip bearer tokens on resume and preview.
 const visitorUploadRoutes = [
+  /^POST \/api\/instagram\/invite\/(preview|confirm)$/,
   /^GET \/api\/events\/(?:%23)?[a-zA-Z0-9_-]+$/,
   /^POST \/api\/events\/(?:%23)?[a-zA-Z0-9_-]+\/clips$/,
   /^(GET|PATCH) \/api\/clips\/[a-f0-9]{32}\/upload$/,
@@ -14,6 +15,7 @@ const teamRoutes = [/^GET \/api\/instagram\/invite$/]
 
 // Only transport admin requests. FastAPI checks the session and role on every call.
 const backendAdminRoutes = [
+  /^(GET|PUT) \/api\/admin\/instagram$/,
   /^POST \/api\/admin\/(session|logout)$/,
   /^GET \/api\/admin\/(overview|events|access)$/,
   /^POST \/api\/admin\/access$/,

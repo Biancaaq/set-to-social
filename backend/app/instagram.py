@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import logging
 from collections import OrderedDict
+from contextlib import closing
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Protocol
 
 import httpx
 
+from app import db
 from app.config import InstagramSettings
 from app.instagram_tokens import build_invite_url, create_invite_token
 
@@ -146,10 +149,14 @@ def extract_story_mentions(
     return events
 
 
-def format_invite_message(username: str, invite_url: str) -> str:
+DEFAULT_REPLY = "Thanks for tagging us! This is an automated reply."
+
+
+def format_invite_message(
+    username: str, invite_url: str, message: str = DEFAULT_REPLY
+) -> str:
     return (
-        f"Thanks for tagging us! This is an automated reply. "
-        f"Open your personal link to continue with @{username}: {invite_url}"
+        f"{message} Open your personal link to continue with @{username}: {invite_url}"
     )
 
 
@@ -157,6 +164,8 @@ async def process_story_mentions(
     events: list[StoryMentionEvent],
     settings: InstagramSettings,
     client: InstagramMessagingClient | None = None,
+    *,
+    db_path: Path | None = None,
 ) -> None:
     """Resolve usernames, mint signed invite URLs, and reply to each story mention."""
     if not events or not settings.can_process_mentions:
@@ -172,6 +181,24 @@ async def process_story_mentions(
 
         try:
             username = await api_client.fetch_username(event.sender_igsid)
+            message = DEFAULT_REPLY
+            if db_path is not None:
+                with closing(db.connect(db_path)) as conn, conn:
+                    conn.execute(
+                        """
+                        INSERT INTO instagram_participants (igsid, username, last_mention_at)
+                        VALUES (?, ?, CURRENT_TIMESTAMP)
+                        ON CONFLICT(igsid) DO UPDATE SET
+                            username = excluded.username,
+                            last_mention_at = excluded.last_mention_at
+                        """,
+                        (event.sender_igsid, username),
+                    )
+                    reply = conn.execute(
+                        "SELECT message FROM instagram_reply WHERE id = 1"
+                    ).fetchone()
+                    if reply:
+                        message = reply["message"]
             token = create_invite_token(
                 igsid=event.sender_igsid,
                 username=username,
@@ -182,7 +209,7 @@ async def process_story_mentions(
                 settings.app_base_url, settings.invite_path, token
             )
             await api_client.send_dm(
-                event.sender_igsid, format_invite_message(username, invite_url)
+                event.sender_igsid, format_invite_message(username, invite_url, message)
             )
         except Exception:
             logger.exception(

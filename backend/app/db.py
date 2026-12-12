@@ -7,6 +7,25 @@ from pathlib import Path
 from fastapi import Request
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS staff_blocks (
+    email      TEXT PRIMARY KEY COLLATE NOCASE,
+    status     TEXT NOT NULL CHECK (status IN ('suspended', 'removed')),
+    changed_by TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS instagram_participants (
+    igsid TEXT PRIMARY KEY,
+    username TEXT NOT NULL,
+    last_mention_at TEXT,
+    registered_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS instagram_reply (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    message TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS staff_sessions (
     token_hash TEXT PRIMARY KEY,
     uid        TEXT NOT NULL,
@@ -115,7 +134,7 @@ CREATE INDEX IF NOT EXISTS candidates_by_render ON candidates (render_id, slot);
 
 # Event setup (a staff screen) isn't built yet, so the database always has one demo
 # event. It's fictional: the app shouldn't name a real festival.
-DEMO_EVENT = ("DemoFest Main Stage", "DemoFestMainStage")
+DEMO_EVENT = ("Festival Main Stage", "FestivalMainStage")
 
 
 def now() -> str:

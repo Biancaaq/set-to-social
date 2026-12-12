@@ -8,8 +8,8 @@ export function SiteFooter() {
         SET<span>TO</span>SOCIAL
       </Link>
       <nav aria-label="Footer">
-        <Link to="/e/DemoFestMainStage">Upload clips</Link>
-        <Link to="/w/demo">Wrapped</Link>
+        <Link to="/e/FestivalMainStage">Upload clips</Link>
+        <Link to="/w/festival">Wrapped</Link>
         <Link to="/staff/footage">Footage</Link>
         <Link to="/staff/review">Review</Link>
         <Link to="/staff">Organizer access</Link>

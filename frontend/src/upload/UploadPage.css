@@ -106,6 +106,38 @@
   display: none;
 }
 
+/* The drop box. Only where there's a mouse to drag with: on a phone it's just the
+ * button. */
+.upload-drop-hint {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .upload-drop:not(.is-off) {
+    display: grid;
+    justify-items: center;
+    gap: 1rem;
+    padding: 2.25rem 1.25rem;
+    border: 2px dashed rgb(255 255 255 / 0.3);
+    border-radius: 14px;
+    transition:
+      border-color var(--fast) var(--ease-out),
+      background-color var(--fast) var(--ease-out);
+  }
+
+  .upload-drop.is-over {
+    border-color: var(--violet-hi);
+    background: rgb(124 113 247 / 0.14);
+  }
+
+  .upload-drop-hint {
+    display: block;
+    margin: 0;
+    font-weight: 700;
+    text-align: center;
+  }
+}
+
 .upload-list {
   list-style: none;
   margin: 0;

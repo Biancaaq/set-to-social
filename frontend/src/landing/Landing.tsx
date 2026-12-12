@@ -98,7 +98,7 @@ function Hero() {
             <span>You post it tonight.</span>
           </h1>
           <div className="hero-actions">
-            <PillLink to="/e/DemoFestMainStage">Upload your clips</PillLink>
+            <PillLink to="/e/FestivalMainStage">Upload your clips</PillLink>
             <PillLink to="/staff/review" variant="ghost">
               See the review
             </PillLink>
@@ -262,7 +262,7 @@ function Features() {
         color="var(--pink)"
         title={['Scan, film,', 'send. Done.']}
         text="Fans open the event's link from a QR code and send what they filmed, straight from the phone's browser. No app, no password, and uploads carry on after the signal drops."
-        to="/e/DemoFestMainStage"
+        to="/e/FestivalMainStage"
         cta="Try the upload page"
       >
         <UploadDemo />
@@ -296,7 +296,7 @@ function Features() {
         color="var(--cyan)"
         title={['A recap for', 'every fan']}
         text="Everyone who sent a usable clip gets their own story of the night: what they filmed, their best shot, whether they made the official video, and a reward."
-        to="/w/demo"
+        to="/w/festival"
         cta="Open a Wrapped"
         flip
       >
@@ -344,8 +344,8 @@ function Feature({
           <PillLink to={to} variant="soft">
             {cta}
           </PillLink>
-          <PillLink to="/#demo" variant="ghost">
-            The demo story
+          <PillLink to="/#start" variant="ghost">
+            How a night runs
           </PillLink>
         </Reveal>
       </div>
@@ -370,7 +370,7 @@ function UploadDemo() {
     <div className="demo-upload">
       <Shot shot={pickShot(shots, 2)} seed={3} className="demo-upload-bg" alt="" />
       <div className="demo-phone">
-        <p className="demo-phone-tag">#DemoFestMainStage</p>
+        <p className="demo-phone-tag">#FestivalMainStage</p>
         <p className="display demo-phone-title">Send us your clips</p>
         {files.map((f, i) => (
           <div key={f.name} className="demo-file" style={{ '--p': `${f.p}%`, '--i': i } as CSSProperties}>
@@ -566,18 +566,18 @@ function Audience() {
 
 function DemoCta() {
   return (
-    <section id="demo" className="demo-cta" aria-labelledby="demo-title">
+    <section id="start" className="demo-cta" aria-labelledby="start-title">
       <Reveal className="demo-cta-head wrap">
-        <h2 id="demo-title" className="display display-xl">
-          Run the demo
+        <h2 id="start-title" className="display display-xl">
+          Try it
           <br />
-          story tonight
+          tonight
         </h2>
         <p className="lede">
           Scan, upload, watch it sync, swipe to approve, and open the fan's Wrapped. Four
           screens, one evening.
         </p>
-        <PillLink to="/e/DemoFestMainStage">Start with an upload</PillLink>
+        <PillLink to="/e/FestivalMainStage">Start with an upload</PillLink>
       </Reveal>
 
     </section>

@@ -7,7 +7,7 @@
   "scripts": {
     "setup": "npm ci && npm --prefix frontend ci && uv sync --directory backend --locked",
     "dev": "concurrently -k -n api,web -c blue,green \"npm run dev:api\" \"npm run dev:web\"",
-    "dev:api": "uv run --directory backend uvicorn app.main:app --reload --reload-dir app --port 8000",
+    "dev:api": "uv run --directory backend uvicorn app.main:app --env-file ../.env --reload --reload-dir app --port 8000",
     "dev:web": "npm --prefix frontend run dev",
     "check": "uv run --directory backend ruff check && uv run --directory backend ruff format --check && uv run --directory backend pytest && npm --prefix frontend run lint && npm --prefix frontend run build"
   },

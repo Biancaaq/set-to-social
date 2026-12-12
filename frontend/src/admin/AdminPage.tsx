@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
+import { Link } from '../ui/router'
 import { onIdTokenChanged } from '@firebase/auth'
 import { GoogleSignIn } from '../GoogleSignIn'
 import { auth } from '../firebase'
@@ -76,7 +76,7 @@ export default function AdminPage() {
     <main className="admin">
       <header className="admin-header">
         <h1>{internal ? 'Admin dashboard' : 'Live dashboard'}</h1>
-        <span className="admin-muted">{session.can_edit ? 'Owner' : 'Read-only'}</span>
+        <span className="admin-muted">{session.role === 'owner' ? 'Owner' : session.can_edit ? 'Admin' : 'Read-only'}</span>
         {events.length > 1 && (
           <select aria-label="Event" value={hashtag} onChange={(e) => setHashtag(e.target.value)}>
             {events.map((event) => <option key={event.hashtag} value={event.hashtag}>{event.name}</option>)}
@@ -85,7 +85,7 @@ export default function AdminPage() {
         <button type="button" onClick={() => void endSession()}>Sign out</button>
       </header>
       {error && <p role="alert">{error}</p>}
-      {session.can_manage_access && <AccessManager />}
+      {session.can_manage_access && <p><Link to="/staff/access">Manage project access</Link></p>}
       {internal ? (
         hashtag
           ? <EventDashboard key={hashtag} hashtag={hashtag} onSignedOut={showSignIn} canEdit={session.can_edit} />
@@ -128,47 +128,6 @@ function LiveOverview({ onSignedOut }: { onSignedOut: () => void }) {
           <p>Clips received: {event.received} · Finished edits: {event.ready}</p>
         </article>
       ))}
-    </section>
-  )
-}
-
-function AccessManager() {
-  const [open, setOpen] = useState(false)
-  const [email, setEmail] = useState('')
-  const [role, setRole] = useState<api.InvitedRole>('user')
-  const [pending, setPending] = useState(false)
-  const [result, setResult] = useState('')
-  const [error, setError] = useState('')
-  async function save(e: FormEvent) {
-    e.preventDefault()
-    if (pending) return
-    setPending(true)
-    setResult('')
-    setError('')
-    try {
-      const updated = await api.grantAccess(email, role)
-      setResult(`Saved ${updated.role} access for ${updated.email}. No email was sent.`)
-      setEmail('')
-      setRole('user')
-    } catch (reason) { setError(message(reason)) }
-    finally { setPending(false) }
-  }
-  return (
-    <section className="admin-card">
-      <h2>Manage access</h2>
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>
-        {open ? 'Close access form' : 'Add person'}
-      </button>
-      {open && <form onSubmit={save}>
-        <label>Google email <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-        <label>Role <select value={role} onChange={(e) => setRole(e.target.value === 'admin' ? 'admin' : 'user')}>
-          <option value="user">User · live read-only</option>
-          <option value="admin">Admin · staff footage read-only</option>
-        </select></label>
-        <button type="submit" className="admin-primary" disabled={pending}>Save access</button>
-      </form>}
-      {result && <p role="status">{result}</p>}
-      {error && <p role="alert">{error}</p>}
     </section>
   )
 }

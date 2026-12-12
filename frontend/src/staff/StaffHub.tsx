@@ -57,7 +57,7 @@ export default function StaffHub() {
           delay={0.1}
         />
         <HubCard
-          to="/w/demo"
+          to="/w/festival"
           frame="var(--violet)"
           seed={28}
           big="1"

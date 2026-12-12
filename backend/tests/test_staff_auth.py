@@ -59,7 +59,7 @@ def test_google_visitor_can_only_read_sanitized_live_counts(
     assert "private-clip" not in summary.text and "@ana" not in summary.text
     for route in [
         "/events",
-        "/events/DemoFestMainStage",
+        "/events/FestivalMainStage",
         "/access",
         "/clips/private-clip/preview",
     ]:
@@ -70,10 +70,10 @@ def test_google_visitor_can_only_read_sanitized_live_counts(
         ).status_code
         == 403
     )
-    assert client.post("/api/admin/events/DemoFestMainStage/renders").status_code == 403
+    assert client.post("/api/admin/events/FestivalMainStage/renders").status_code == 403
 
 
-def test_owner_can_grant_or_downgrade_and_only_owner_can_write(
+def test_owner_can_grant_or_downgrade_and_admins_run_the_event(
     client: TestClient, firebase
 ):
     assert login(client, OWNER).json()["can_manage_access"] is True
@@ -103,17 +103,18 @@ def test_owner_can_grant_or_downgrade_and_only_owner_can_write(
         ).status_code
         == 200
     )
-    assert client.get("/api/admin/access").json()["people"] == [
-        {"email": VISITOR, "role": "admin"}
-    ]
+    roster = client.get("/api/admin/access").json()
+    assert roster["owners"] == sorted(SETUP_OWNERS.split(","))
+    assert roster["people"] == [{"email": VISITOR, "role": "admin", "status": "active"}]
     owner_cookie = client.cookies.get(staff_auth.COOKIE)
     # A separate browser keeps its own session. For this fixture, remove its cookie
     # before signing in as the other test account.
     client.cookies.clear()
     assert login(client, VISITOR).json()["role"] == "admin"
     admin_cookie = client.cookies.get(staff_auth.COOKIE)
-    assert client.get("/api/admin/events/DemoFestMainStage").status_code == 200
-    assert client.post("/api/admin/events/DemoFestMainStage/renders").status_code == 403
+    assert client.get("/api/admin/events/FestivalMainStage").status_code == 200
+    # An admin may request a video; it fails here for lack of clips, not for lack of role.
+    assert client.post("/api/admin/events/FestivalMainStage/renders").status_code == 409
     assert (
         client.post(
             "/api/admin/access", json={"email": "other@example.org", "role": "admin"}
@@ -130,7 +131,7 @@ def test_owner_can_grant_or_downgrade_and_only_owner_can_write(
     )
     client.cookies.clear()
     client.cookies.set(staff_auth.COOKIE, admin_cookie)
-    assert client.get("/api/admin/events/DemoFestMainStage").status_code == 403
+    assert client.get("/api/admin/events/FestivalMainStage").status_code == 403
     assert client.get("/api/admin/overview").json()["role"] == "user"
 
 
@@ -191,3 +192,90 @@ def test_firebase_verifies_the_token_and_email(
     assert submit(jwt()).status_code == 401
     response_status = 200
     assert submit(jwt()).json()["role"] == "owner"
+
+
+def test_all_four_permanent_owners_reject_every_management_action(
+    client: TestClient, firebase
+):
+    assert login(client, OWNER).json()["role"] == "owner"
+    for address in SETUP_OWNERS.split(","):
+        for action in ("grant", "suspend", "restore", "remove"):
+            body = {"email": address.upper(), "action": action}
+            if action == "grant":
+                body["role"] = "user"
+            assert client.post("/api/admin/access", json=body).status_code == 409
+    assert client.get("/api/admin/access").json()["owners"] == sorted(
+        SETUP_OWNERS.split(",")
+    )
+
+
+def test_suspend_restore_and_remove_revoke_sessions_and_allow_explicit_regrant(
+    client: TestClient, firebase
+):
+    login(client, OWNER)
+    owner_cookie = client.cookies.get(staff_auth.COOKIE)
+
+    def use(cookie):
+        client.cookies.clear()
+        if cookie:
+            client.cookies.set(staff_auth.COOKIE, cookie)
+
+    def manage(action, **extra):
+        return client.post(
+            "/api/admin/access", json={"email": VISITOR, "action": action, **extra}
+        )
+
+    assert manage("grant", role="admin").json()["status"] == "active"
+    use(None)
+    assert login(client, VISITOR).json()["role"] == "admin"
+    visitor_cookie = client.cookies.get(staff_auth.COOKIE)
+    assert manage("suspend").status_code == 403
+    assert manage("remove").status_code == 403
+
+    use(owner_cookie)
+    assert manage("suspend").json()["status"] == "suspended"
+    assert client.get("/api/admin/access").json()["people"][0]["status"] == "suspended"
+    assert manage("grant", role="user").status_code == 409
+    use(visitor_cookie)
+    assert client.get("/api/admin/overview").status_code == 401
+    assert login(client, VISITOR).status_code == 403
+
+    use(owner_cookie)
+    assert manage("restore").json() == {
+        "email": VISITOR,
+        "role": "admin",
+        "status": "active",
+    }
+    use(None)
+    assert login(client, VISITOR).json()["role"] == "admin"
+    new_cookie = client.cookies.get(staff_auth.COOKIE)
+    assert new_cookie != visitor_cookie
+
+    use(owner_cookie)
+    assert manage("remove").json()["status"] == "removed"
+    assert client.get("/api/admin/access").json()["people"] == []
+    use(new_cookie)
+    assert client.get("/api/admin/events").status_code == 401
+    assert login(client, VISITOR).status_code == 403
+
+    use(owner_cookie)
+    assert manage("grant", role="user").json()["status"] == "active"
+    use(None)
+    assert login(client, VISITOR).json()["role"] == "user"
+    assert client.get("/api/admin/overview").status_code == 200
+
+
+def test_instagram_access_and_reply_editing(client: TestClient, firebase):
+    endpoint = "/api/admin/instagram"
+    assert client.get(endpoint).status_code == 401
+    login(client, VISITOR)
+    assert client.get(endpoint).status_code == 403
+    assert client.put(endpoint, json={"message": "Hello"}).status_code == 403
+
+    login(client, OWNER)
+    assert client.put(endpoint, json={"message": "   "}).status_code == 422
+    assert (
+        client.put(endpoint, json={"message": "Thanks for your Story!"}).status_code
+        == 200
+    )
+    assert client.get(endpoint).json()["message"] == "Thanks for your Story!"
