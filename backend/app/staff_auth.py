@@ -253,7 +253,7 @@ def overview(conn: Db, staff: StaffSession) -> dict:
         """
         SELECT e.name, e.hashtag,
           (SELECT COUNT(*) FROM clips c JOIN contributors p ON p.id = c.contributor_id
-           WHERE p.event_id = e.id AND c.status IN ('uploaded','compressing','compressed')) AS received,
+           WHERE p.event_id = e.id AND c.status IN ('uploaded','compressing','compressed','synced','unsynced')) AS received,
           (SELECT COUNT(*) FROM renders r WHERE r.event_id = e.id AND r.status = 'done') AS ready
         FROM events e WHERE e.status = 'open' ORDER BY e.id DESC
         """

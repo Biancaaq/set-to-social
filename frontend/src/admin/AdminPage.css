@@ -174,8 +174,13 @@
   font-weight: 600;
 }
 
-.admin-status-compressed {
+.admin-status-compressed,
+.admin-status-synced {
   color: var(--ok);
+}
+
+.admin-status-unsynced {
+  color: var(--warning, var(--danger));
 }
 
 .admin-status-failed {

@@ -1,3 +1,4 @@
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -70,6 +71,11 @@ def test_clips_are_matched_to_the_soundboard_recording(tmp_path: Path) -> None:
     assert [u["id"] for u in report["unsynced"]] == [stranger]
     assert report["unsynced"][0]["reason"]
     assert progress[-1] == (3, 3)
+    with closing(db.connect(tmp_path / "app.db")) as conn:
+        status = {
+            r["id"]: r["status"] for r in conn.execute("SELECT id, status FROM clips")
+        }
+    assert status == {first: "synced", second: "synced", stranger: "unsynced"}
 
 
 def test_export_of_a_soundboard_sync_keeps_the_recordings_timeline(

@@ -6,6 +6,7 @@ import { auth } from '../firebase'
 import * as api from './api'
 import type { Clip, Dashboard, EventName, Mode, Video } from './api'
 import Review from './Review'
+import { deleteReference, getStatus, uploadReference } from '../sync/api'
 import './AdminPage.css'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.')
@@ -254,6 +255,8 @@ function EventDashboard({ hashtag, onSignedOut, canEdit }: { hashtag: string; on
         </>}
       </section>
 
+      {canEdit && <SoundboardCard hashtag={hashtag} />}
+
       {canEdit && data.job?.status === 'review' && (
         <Review
           key={data.job.id}
@@ -299,11 +302,72 @@ function FinalClip({ video }: { video: Video }) {
   )
 }
 
+/** The soundboard recording (spec I-7): the clean sound every clip is matched to. */
+function SoundboardCard({ hashtag }: { hashtag: string }) {
+  const [has, setHas] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+    getStatus(hashtag)
+      .then((s) => !cancelled && setHas(s.has_reference))
+      .catch((e: unknown) => !cancelled && setError(message(e)))
+    return () => {
+      cancelled = true
+    }
+  }, [hashtag])
+
+  function change(action: Promise<void>, now: boolean) {
+    setBusy(true)
+    setError('')
+    action
+      .then(() => setHas(now))
+      .catch((e: unknown) => setError(message(e)))
+      .finally(() => setBusy(false))
+  }
+
+  return (
+    <section className="admin-card" aria-labelledby="soundboard">
+      <h2 id="soundboard">Soundboard recording</h2>
+      {error && <p role="alert">{error}</p>}
+      {has ? (
+        <p>
+          A recording is added. New videos and the sync use it as the music.{' '}
+          <button type="button" disabled={busy} onClick={() => change(deleteReference(hashtag), false)}>
+            Remove it
+          </button>
+        </p>
+      ) : (
+        <>
+          <p className="admin-muted">
+            Recommended, not required. Without it, the longest clip's sound is the music and clips are matched
+            to each other.
+          </p>
+          <input
+            type="file"
+            aria-label="Soundboard recording"
+            accept="audio/*,video/*,.wav,.flac,.mp3,.m4a,.aac"
+            disabled={busy || has === null}
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) change(uploadReference(hashtag, file), true)
+            }}
+          />
+          {busy && <p role="status">Uploading…</p>}
+        </>
+      )}
+    </section>
+  )
+}
+
 const STATUS: Record<string, string> = {
   uploading: 'Uploading',
   uploaded: 'Waiting to be processed',
   compressing: 'Processing',
   compressed: 'Ready',
+  synced: 'On the timeline',
+  unsynced: 'Not synced: needs a look',
   failed: 'Failed',
 }
 

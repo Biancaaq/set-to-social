@@ -6,7 +6,9 @@ The links form a graph; each connected group of clips gets one shared timeline, 
 at its best-sounding clip. A clip with no confident link stays unsynced (IV-3).
 """
 
-from collections.abc import Callable, Sequence
+import os
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -33,6 +35,10 @@ class NetworkConfig:
     drift_min_span_s: float = 10.0  # only fit a drift when the overlap is this long
     drift_max_ppm: float = 500.0
     conflict_s: float = 0.1  # a cycle that does not close within this is a conflict
+    # Two clips recorded further apart than this cannot share a moment. It is generous
+    # because phone clocks are wrong by minutes, and some write local time as UTC.
+    max_clock_gap_s: float = 6 * 3600.0
+    workers: int = min(os.cpu_count() or 1, 8)
     sample_rate: int = SAMPLE_RATE
 
 
@@ -185,24 +191,52 @@ def _link(
 # --- putting the links together ---
 
 
+def _could_overlap(
+    a: _Clip, b: _Clip, recorded_at: Mapping[str, float], cfg: NetworkConfig
+) -> bool:
+    """False only when both clips have a recording time and those are too far apart."""
+    if a.id not in recorded_at or b.id not in recorded_at:
+        return True
+    start_a, start_b = recorded_at[a.id], recorded_at[b.id]
+    end_a = start_a + a.samples.size / cfg.sample_rate
+    end_b = start_b + b.samples.size / cfg.sample_rate
+    gap = max(start_a, start_b) - min(end_a, end_b)
+    return gap <= cfg.max_clock_gap_s
+
+
 def sync_clips(
     audio: Sequence[tuple[str, np.ndarray]],
     cfg: NetworkConfig = NetworkConfig(),
     progress: Callable[[int, int], None] | None = None,
+    recorded_at: Mapping[str, float] | None = None,
 ) -> NetworkResult:
-    """Place clips (id, mono samples at cfg.sample_rate) on shared timelines."""
+    """Place clips (id, mono samples at cfg.sample_rate) on shared timelines.
+
+    `recorded_at` maps a clip id to when it started recording (epoch seconds), where
+    known. It only rules out pairs that are far apart in time, to save work.
+    """
     clips = [_Clip(cid, x, coarse.features(x, cfg.sample_rate)) for cid, x in audio]
-    pairs = [(i, j) for i in range(len(clips)) for j in range(i + 1, len(clips))]
-    links: list[Link] = []
-    for n, (i, j) in enumerate(pairs):
+    known = recorded_at or {}
+    pairs = [
+        (i, j)
+        for i in range(len(clips))
+        for j in range(i + 1, len(clips))
+        if _could_overlap(clips[i], clips[j], known, cfg)
+    ]
+
+    def compare(i: int, j: int) -> Link | None:
         a, b = clips[i], clips[j]
-        b_in_a = list(_windows(b, a, cfg))
-        a_in_b = list(_windows(a, b, cfg))
-        link = _link(a, b, b_in_a, a_in_b, cfg)
-        if link:
-            links.append(link)
-        if progress:
-            progress(n + 1, len(pairs))
+        return _link(a, b, list(_windows(b, a, cfg)), list(_windows(a, b, cfg)), cfg)
+
+    # Pairs are independent and numpy/scipy release the GIL, so threads share the work.
+    found: dict[int, Link | None] = {}
+    with ThreadPoolExecutor(max(cfg.workers, 1)) as pool:
+        futures = {pool.submit(compare, i, j): n for n, (i, j) in enumerate(pairs)}
+        for done, future in enumerate(as_completed(futures), start=1):
+            found[futures[future]] = future.result()
+            if progress:
+                progress(done, len(pairs))
+    links = [link for n in sorted(found) if (link := found[n]) is not None]
 
     quality = {c.id: sound_quality(c.samples, cfg.sample_rate) for c in clips}
     return _solve([c.id for c in clips], links, quality, cfg)

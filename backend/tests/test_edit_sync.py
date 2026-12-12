@@ -116,3 +116,21 @@ def test_a_plan_made_on_the_soundboard_needs_it_to_render(
 
     with pytest.raises(edit.CannotMakeVideo, match="soundboard"):
         prepare(tmp_path, monkeypatch, edit.SOUNDBOARD)
+
+
+def test_clips_marked_synced_or_unsynced_are_still_used_for_videos(
+    tmp_path: Path,
+) -> None:
+    db.init(tmp_path / "app.db")
+    add_clip(tmp_path, "a1" * 16, 1, make_reference(30))
+    add_clip(tmp_path, "b2" * 16, 2, make_reference(30, seed=2))
+    add_clip(tmp_path, "c3" * 16, 3, make_reference(30, seed=3))
+    conn = db.connect(tmp_path / "app.db")
+    conn.execute("UPDATE clips SET status = 'synced' WHERE id = ?", ("b2" * 16,))
+    conn.execute("UPDATE clips SET status = 'unsynced' WHERE id = ?", ("c3" * 16,))
+    conn.commit()
+
+    ids = {r["id"] for r in edit.ready_clips(conn, EVENT)}
+    conn.close()
+
+    assert ids == {"a1" * 16, "b2" * 16, "c3" * 16}

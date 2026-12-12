@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from app import db
+from app.pipeline.media import MediaError, probe
 from app.sync.audio import SAMPLE_RATE, load_audio
 from app.sync.engine import Reference, SyncResult, sync_clip
 from app.sync.network import Link, NetworkResult, sync_clips
@@ -143,11 +144,42 @@ def build_soundboard_report(
     }
 
 
+def mark_clips(root: Path, report: dict) -> None:
+    """Records the outcome on the clips: 'synced' when placed on a timeline, 'unsynced'
+    when staff has to look. Clips that failed, were withdrawn or are still being
+    processed keep their status."""
+    placed = [c["id"] for g in report["groups"] for c in g["clips"]]
+    left_out = [u["id"] for u in report["unsynced"]]
+    with closing(db.connect(root / "app.db")) as conn:
+        for status, ids in (("synced", placed), ("unsynced", left_out)):
+            for clip_id in ids:
+                conn.execute(
+                    "UPDATE clips SET status = ?, updated_at = ?"
+                    " WHERE id = ? AND status IN ('compressed', 'synced', 'unsynced')",
+                    (status, db.now(), clip_id),
+                )
+        conn.commit()
+
+
+def recording_times(root: Path, rows) -> dict[str, float]:
+    """When each clip started recording, from the file's own metadata, where it has one."""
+    times: dict[str, float] = {}
+    for r in rows:
+        try:
+            info = probe(root / "uploads" / r["storage_key"])
+            stamp = info.get("format", {}).get("tags", {}).get("creation_time")
+            if stamp:
+                times[r["id"]] = datetime.fromisoformat(stamp).timestamp()
+        except (OSError, ValueError, MediaError):
+            continue  # no original, or no readable time: this clip is never ruled out
+    return times
+
+
 def run_event_sync(root: Path, event_id: int, progress: Progress | None = None) -> dict:
     """Sync every usable clip of an event and write the result file."""
     with closing(db.connect(root / "app.db")) as conn:
         rows = conn.execute(
-            """SELECT c.id, c.original_name, c.duration_s, c.audio_key
+            """SELECT c.id, c.original_name, c.duration_s, c.audio_key, c.storage_key
                FROM clips c JOIN contributors ct ON ct.id = c.contributor_id
                WHERE ct.event_id = ? AND c.audio_key IS NOT NULL
                  AND c.status NOT IN ('withdrawn', 'failed')
@@ -173,11 +205,15 @@ def run_event_sync(root: Path, event_id: int, progress: Progress | None = None) 
             clips, results, reference.samples.size / SAMPLE_RATE
         )
     else:
-        report = build_report(clips, sync_clips(audio, progress=progress))
+        times = recording_times(root, rows)
+        report = build_report(
+            clips, sync_clips(audio, progress=progress, recorded_at=times)
+        )
 
     path = result_path(root, event_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(report, indent=2), encoding="utf-8")
     tmp.replace(path)  # a reader never sees half a file
+    mark_clips(root, report)
     return report

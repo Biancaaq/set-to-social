@@ -43,7 +43,8 @@ def ready_clips(conn: sqlite3.Connection, event_id: int) -> list[sqlite3.Row]:
                COALESCE(clip_nudges.nudge_ms, 0) AS nudge_ms
         FROM clips JOIN contributors ON contributors.id = clips.contributor_id
         LEFT JOIN clip_nudges ON clip_nudges.clip_id = clips.id
-        WHERE contributors.event_id = ? AND clips.status = 'compressed'
+        WHERE contributors.event_id = ?
+          AND clips.status IN ('compressed', 'synced', 'unsynced')
         ORDER BY clips.created_at, clips.id
         """,
         (event_id,),
