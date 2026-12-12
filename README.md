@@ -8,25 +8,40 @@ FastAPI backend (managed by [uv](https://docs.astral.sh/uv/)) and a React + Type
 - [Node.js](https://nodejs.org/) 22 LTS (20.19+ or 22.12+ also work), which includes npm
 - Git
 
-## Get started
+## Run locally on Windows
 
-```sh
+Open PowerShell in the project folder (the one containing `package.json`). If you have not cloned it yet:
+
+```powershell
 git clone https://github.com/Biancaaq/set-to-social.git
 cd set-to-social
+```
+
+Install dependencies on first setup, or after the lockfiles change:
+
+```powershell
 npm run setup
-# Copy .env.example to .env at the repo root and fill in the values you need.
+```
+
+Once setup succeeds, start the frontend and API together:
+
+```powershell
 npm run dev
 ```
 
-Use a single root `.env` next to `package.json`; `npm run dev` reads it for both FastAPI and Vite. Move any local values from `backend/.env` and `frontend/.env.local` into that root file, then restart both dev servers. Keep backend secrets unprefixed by `VITE_`, since those variables are public in the browser. Production continues to use its existing environment settings.
+Local dev does not read `.env` or require Firebase or Meta credentials. Public pages, fan uploads,
+and the sample staff Event, Footage, and Review screens stay available. Google sign-in, Access,
+Submissions, the live Admin and Sync screens, and signed Instagram invitations are not available
+in the local preview. The API still enforces staff authorization; dev is not an auth bypass.
 
 - App: http://localhost:5173
-- Fan upload page for the festival event: http://localhost:5173/e/FestivalMainStage
-- API docs: http://127.0.0.1:8000/docs
+- Fan upload: http://localhost:5173/e/FestivalMainStage
+- API docs: http://127.0.0.1:8001/docs
 
-The API keeps its SQLite database and uploaded videos in `backend/data/` (git-ignored).
-Set `SETTOSOCIAL_DATA_DIR` to put them somewhere else. A new database starts with one
-festival event, `#FestivalMainStage`, until the event setup screen exists.
+Both servers bind to loopback. Local SQLite and uploads live in the git-ignored `backend/data/dev/`.
+A fresh database starts with the `#FestivalMainStage` event.
+
+Production keeps its current settings and Firebase project. Vite builds still accept `VITE_*` settings from the root environment; never put secrets in variables with that prefix.
 
 Each upload gets a compressed copy (540p, 30 fps, about 1 Mbit/s) made with
 [ffmpeg](https://ffmpeg.org/download.html) by a background worker in the API. Put
@@ -35,9 +50,8 @@ still work, and their copies are made once ffmpeg is there and the API restarts.
 
 ### Admin dashboard
 
-http://localhost:5173/admin lists every uploaded clip and makes the event's video from them,
-with the finished video at the top. It has no sign-in by default, so anyone who can reach
-the server can see every clip. Set `SETTOSOCIAL_ADMIN_KEY` to require that key.
+The configured live `/admin` dashboard requires organizer sign-in and the appropriate staff
+role. It shows uploaded clips and lets staff create the event's video.
 
 A video needs processed clips from at least two different people. Each clip is placed on
 the music's timeline by matching its sound to the longest clip's (`backend/app/pipeline/sync.py`,

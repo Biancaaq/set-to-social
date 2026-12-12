@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import Landing from './landing/Landing'
+import { localDev } from './localDev'
 import { PillLink } from './ui/Pill'
 import { SiteFooter } from './ui/SiteFooter'
 import { SiteHeader } from './ui/SiteHeader'
@@ -20,10 +21,11 @@ const Wrapped = lazy(() => import('./wrapped/Wrapped'))
 function Screen({ path }: { path: string }) {
   // Preserve the main-branch staff sync screen inside the redesigned router.
   const sync = path.match(/^\/e\/([^/]+)\/sync\/?$/)
-  if (sync) return <SyncPage hashtag={decodeURIComponent(sync[1])} />
+  if (sync) return localDev ? <LocalOnlyNotice /> : <SyncPage hashtag={decodeURIComponent(sync[1])} />
   // The fan upload page is /e/<hashtag>, the link behind each event's QR code.
   const upload = path.match(/^\/e\/([^/]+)\/?$/)
   if (upload) return <UploadPage hashtag={decodeURIComponent(upload[1])} />
+  if (localDev && /^\/(?:admin|signup|staff\/(?:access|submissions|sync))\/?$/.test(path)) return <LocalOnlyNotice />
   if (/^\/admin\/?$/.test(path)) return <AdminPage />
   if (/^\/staff\/footage\/?$/.test(path)) return <Footage />
   if (/^\/staff\/review\/?$/.test(path)) return <Review />
@@ -33,6 +35,16 @@ function Screen({ path }: { path: string }) {
   if (/^\/staff\/submissions\/?$/.test(path)) return <SubmissionsPage />
   if (path === '/' || path === '') return <Landing />
   return <NotFound />
+}
+
+function LocalOnlyNotice() {
+  return (
+    <main className="page wrap not-found">
+      <h1 className="display display-xl">Local preview</h1>
+      <p className="lede">This section needs live services and is turned off in local development.</p>
+      <PillLink to="/staff">Open the staff demo</PillLink>
+    </main>
+  )
 }
 
 function NotFound() {
@@ -61,7 +73,7 @@ export default function App() {
     <>
       <SiteHeader />
       <Suspense fallback={<div className="screen-loading" />}>
-        {/^\/staff(?:\/|$)/.test(path)
+        {!localDev && /^\/staff(?:\/|$)/.test(path)
           ? <StaffArea><Screen path={path} /></StaffArea>
           : <Screen path={path} />}
       </Suspense>
