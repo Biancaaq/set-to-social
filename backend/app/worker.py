@@ -8,11 +8,13 @@ import json
 import logging
 import subprocess
 import threading
+from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
 
-from app import compress, edit
+from app import compress, demo, edit
 from app.db import connect, now
+from app.settings import demo_mode
 from app.storage import LocalStorage
 
 log = logging.getLogger(__name__)
@@ -28,6 +30,7 @@ class Worker:
         make_video=edit.make_video,
         plan_video=edit.plan_video,
         render_chosen=edit.render_chosen,
+        on_idle: Callable[[], None] | None = None,
     ) -> None:
         self.db_path = db_path
         self.storage = storage
@@ -36,6 +39,7 @@ class Worker:
         self.make_video = make_video
         self.plan_video = plan_video
         self.render_chosen = render_chosen
+        self.on_idle = on_idle
         self._wake = threading.Event()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -101,7 +105,11 @@ class Worker:
                 "SELECT * FROM clips WHERE status = 'uploaded' ORDER BY updated_at LIMIT 1"
             ).fetchone()
             if clip is None:
-                return self.render_one(conn)
+                if self.render_one(conn):
+                    return True
+                if self.on_idle:
+                    self.on_idle()
+                return False
             # Take the clip only if it's still waiting, so two API processes (say, an
             # old dev server left running) never compress the same clip.
             taken = conn.execute(
@@ -176,13 +184,15 @@ class Worker:
                 "SELECT * FROM events WHERE id = ?", (job["event_id"],)
             ).fetchone()
             rows = edit.ready_clips(conn, job["event_id"])
+            # Demo mode shows its pre-made video, whatever is chosen (app.demo).
+            steps = demo if demo_mode() else self
             if job["mode"] == "auto":
-                details = self.make_video(event, rows, self.storage, folder, stage)
+                details = steps.make_video(event, rows, self.storage, folder, stage)
             elif job["plan"] is None:
                 self.save_plan(
                     conn,
                     job["id"],
-                    self.plan_video(event, rows, self.storage, folder, stage),
+                    steps.plan_video(event, rows, self.storage, folder, stage),
                 )
                 return True
             else:
@@ -251,7 +261,8 @@ class Worker:
             (job["id"],),
         ).fetchall()
         chosen, _ = edit.resolve(candidates)
-        return self.render_chosen(
+        steps = demo if demo_mode() else self
+        return steps.render_chosen(
             event,
             rows,
             self.storage,

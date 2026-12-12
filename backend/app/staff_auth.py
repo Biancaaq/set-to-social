@@ -9,12 +9,14 @@ import sqlite3
 import time
 from dataclasses import dataclass
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, EmailStr
 
 from app.db import get_db, now
+from app.settings import demo_mode
 
 PROJECT = "set-to-social-35616"
 FIREBASE_LOOKUP = "https://identitytoolkit.googleapis.com/v1/accounts:lookup"
@@ -156,18 +158,58 @@ def digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+DEMO_STAFF = Staff("demo@localhost", "owner")
+
+
+def local_host(value: str) -> bool:
+    """Whether a Host header or an Origin URL names this computer. Anything odd is no."""
+    try:
+        if any(c in value for c in "@\\ \t") or len(value) > 255:
+            return False
+        parts = urlsplit(value if "//" in value else f"//{value}")
+        if parts.scheme not in {"", "http", "https"} or parts.path not in {"", "/"}:
+            return False
+        if parts.query or parts.fragment or parts.username or parts.password:
+            return False
+        parts.port  # noqa: B018 - raises ValueError for a bad port
+        return parts.hostname in LOCAL_HOSTS
+    except ValueError:
+        return False
+
+
+def demo_staff(request: Request) -> Staff | None:
+    """An owner for a request from this computer, when demo mode is on. The production
+    API is reached through a local tunnel, so a request that comes from localhost proves
+    nothing by itself: the tunnel's own headers rule it out too."""
+    if not demo_mode():
+        return None
+    if "cf-connecting-ip" in request.headers or "cf-ray" in request.headers:
+        return None
+    host = request.headers.get("host")
+    if host is None or "//" in host or not local_host(host):
+        return None
+    origin = request.headers.get("origin")
+    if origin is not None and (origin == "null" or not local_host(origin)):
+        return None
+    return DEMO_STAFF
+
+
 def read_staff(
     request: Request,
     conn: Db,
     session: Annotated[str | None, Cookie(alias=COOKIE)] = None,
 ) -> Staff:
+    row = None
+    if session and len(session) == 43:
+        row = conn.execute(
+            "SELECT email FROM staff_sessions WHERE token_hash = ? AND expires > ?",
+            (digest(session), int(time.time())),
+        ).fetchone()
+    # A demo request is allowed any local origin, which check_origin would refuse.
+    if row is None and (demo := demo_staff(request)):
+        return demo
     check_origin(request)
-    if not session or len(session) != 43:
-        raise reject_login()
-    row = conn.execute(
-        "SELECT email FROM staff_sessions WHERE token_hash = ? AND expires > ?",
-        (digest(session), int(time.time())),
-    ).fetchone()
     if not row:
         raise reject_login()
     ensure_project_access(conn, row["email"])
@@ -226,6 +268,12 @@ def start_session(
     )
     response.headers["Cache-Control"] = "private, no-store"
     return staff_for(conn, identity.email).payload()
+
+
+@router.get("/session")
+def current_session(staff: StaffSession, response: Response) -> dict:
+    response.headers["Cache-Control"] = "private, no-store"
+    return staff.payload()
 
 
 @router.post("/logout")

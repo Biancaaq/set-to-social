@@ -15,7 +15,11 @@ const StaffHub = lazy(() => import('./staff/StaffHub'))
 const Footage = lazy(() => import('./staff/Footage'))
 const Review = lazy(() => import('./staff/Review'))
 const StaffSync = lazy(() => import('./staff/Sync'))
+const VideoPage = lazy(() => import('./staff/VideoPage'))
 const Wrapped = lazy(() => import('./wrapped/Wrapped'))
+
+// For now every fan upload goes to one event, whichever hashtag the link names.
+const UPLOAD_EVENT = 'DemoFestMainStage'
 
 function Screen({ path }: { path: string }) {
   // Preserve the main-branch staff sync screen inside the redesigned router.
@@ -23,11 +27,12 @@ function Screen({ path }: { path: string }) {
   if (sync) return <SyncPage hashtag={decodeURIComponent(sync[1])} />
   // The fan upload page is /e/<hashtag>, the link behind each event's QR code.
   const upload = path.match(/^\/e\/([^/]+)\/?$/)
-  if (upload) return <UploadPage hashtag={decodeURIComponent(upload[1])} />
+  if (upload) return <UploadPage hashtag={UPLOAD_EVENT} />
   if (/^\/admin\/?$/.test(path)) return <AdminPage />
   if (/^\/staff\/footage\/?$/.test(path)) return <Footage />
   if (/^\/staff\/review\/?$/.test(path)) return <Review />
   if (/^\/staff\/sync\/?$/.test(path)) return <StaffSync />
+  if (/^\/staff\/video\/?$/.test(path)) return <VideoPage />
   if (/^\/staff\/?$/.test(path)) return <StaffHub />
   if (/^\/staff\/access\/?$/.test(path)) return <AccessPage />
   if (/^\/staff\/submissions\/?$/.test(path)) return <SubmissionsPage />

@@ -23,7 +23,7 @@ from app.pipeline.music import analyze_music
 from app.pipeline.planner import build_plan, caption, segments_from_picks
 from app.pipeline.render import render
 from app.pipeline.run import analyze_clips
-from app.settings import data_dir
+from app.settings import data_dir, demo_mode
 from app.storage import LocalStorage
 from app.sync.report import reference_file
 
@@ -53,8 +53,11 @@ def ready_clips(conn: sqlite3.Connection, event_id: int) -> list[sqlite3.Row]:
 
 def camera(row: sqlite3.Row) -> str:
     """What counts as a separate camera: the person, once sync can say when each clip
-    was filmed. Until then every clip, so one person's uploads are enough to try it."""
-    return str(row["person"]) if sync.AVAILABLE else row["id"]
+    was filmed. Until then every clip, so one person's uploads are enough to try it.
+    Demo mode does the same, for one person trying the whole pipeline."""
+    if demo_mode() or not sync.AVAILABLE:
+        return row["id"]
+    return str(row["person"])
 
 
 class SelectionError(ValueError):

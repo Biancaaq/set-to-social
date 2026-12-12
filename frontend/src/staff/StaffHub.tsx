@@ -1,90 +1,131 @@
-import { type CSSProperties, type FormEvent, lazy, Suspense, useState } from 'react'
-import { CLIPS, DRAFTS, EVENT, formatTime, WRAPPED } from '../demo/data'
+import { type CSSProperties, type FormEvent, useState } from 'react'
+import { type Dashboard, videoUrl } from '../admin/api'
+import { EVENT, formatTime, WRAPPED } from '../demo/data'
 import { ClipArt } from '../ui/ClipArt'
-import { Pill } from '../ui/Pill'
+import { Pill, PillLink } from '../ui/Pill'
 import { Reveal } from '../ui/Reveal'
 import { Link } from '../ui/router'
+import { derivePipeline, formatLength, type StepId, type StepState, withEvent } from './pipeline'
+import { StaffGate } from './StaffGate'
 import { StaffShell } from './StaffShell'
+import { usePipeline } from './usePipeline'
 
-const GoogleSignIn = lazy(() => import('../GoogleSignIn').then((module) => ({ default: module.GoogleSignIn })))
-const googleConfigured = Boolean(
-  import.meta.env.VITE_FIREBASE_API_KEY?.trim() && import.meta.env.VITE_FIREBASE_APP_ID?.trim(),
-)
+const ABOUT: Record<StepId, string> = {
+  upload: 'Add videos here, or share the fan page. Each one is made smaller on the server.',
+  sync: 'Lines the clips up by their sound, on its own.',
+  select: 'Swipe through the best segments, pick from a list, or let it choose for you. The clips are synced by their sound on their own.',
+  video: 'Watch the finished video, copy the caption and download it.',
+}
+
+const STATE: Record<StepState, { word: string; chip: string }> = {
+  todo: { word: 'To do', chip: 'chip-muted' },
+  active: { word: 'Now', chip: 'chip-violet' },
+  done: { word: 'Done', chip: '' },
+  attention: { word: 'Needs a look', chip: 'chip-coral' },
+}
 
 export default function StaffHub() {
-  const synced = CLIPS.filter((c) => c.offset !== null).length
-  const attention = CLIPS.filter((c) => ['unsynced', 'flagged', 'failed'].includes(c.status)).length
-
+  const pipeline = usePipeline()
   return (
     <StaffShell
-      title="Tonight's event"
-      intro="Everything for one night: who's sending footage, what needs a look, drafts waiting for a swipe, and reward codes at the bar."
+      title={pipeline.data?.event.name ?? 'Your event'}
+      intro="Three steps from the footage to the finished video. Each one shows where you are and what to do next."
+      pipeline={pipeline}
     >
-      <div className="hub-grid">
-        <Reveal className="card hub-signin">
-          {googleConfigured ? (
-            <Suspense fallback={<p className="muted">Loading organizer sign-in…</p>}>
-              <GoogleSignIn />
-            </Suspense>
-          ) : (
-            <section aria-label="Organizer sign-in">
-              <h2>Organizer access</h2>
-              <p>Sign in to your account. Fans do not need an account to submit footage.</p>
-              <button type="button" disabled>
-                Continue with Google
-              </button>
-              <p>Google sign-in is not configured in this environment.</p>
-            </section>
-          )}
-        </Reveal>
+      <StaffGate pipeline={pipeline}>{(data) => <Steps data={data} />}</StaffGate>
 
-        <HubCard
-          to="/staff/footage"
-          frame="var(--yellow)"
-          seed={24}
-          big={`${CLIPS.length}`}
-          title="Clips in"
-          text={`${synced} on the timeline · ${attention} need a look`}
-          delay={0.05}
-        />
-        <HubCard
-          to="/staff/review"
-          frame="var(--pink)"
-          seed={26}
-          big={`${DRAFTS.length}`}
-          title="Drafts to review"
-          text="Swipe right to approve"
-          delay={0.1}
-        />
-        <HubCard
-          to="/w/festival"
-          frame="var(--violet)"
-          seed={28}
-          big="1"
-          title="Wrapped preview"
-          text={`${WRAPPED.handle}'s night`}
-          delay={0.15}
-        />
+      <section className="hub-sample" aria-labelledby="sample-title">
+        <h2 id="sample-title" className="display display-m">
+          Sample data
+        </h2>
+        <p className="muted">These are examples, not your event. They aren't connected to anything yet.</p>
+        <div className="hub-grid">
+          <Reveal className="card hub-setlist">
+            <h3 className="display display-m">Setlist</h3>
+            <ol>
+              {EVENT.setlist.map((item) => (
+                <li key={item.song}>
+                  <span className="hub-time">{formatTime(item.start)}</span>
+                  <span>{item.song}</span>
+                  <span className="muted">{item.artist}</span>
+                </li>
+              ))}
+            </ol>
+            <p className="muted">
+              Reference audio: soundboard, {EVENT.duration / 60} min · Publishing confirmed for Nova Sector
+            </p>
+          </Reveal>
 
-        <Reveal className="card hub-setlist" delay={0.1}>
-          <h2 className="display display-m">Setlist</h2>
-          <ol>
-            {EVENT.setlist.map((item) => (
-              <li key={item.song}>
-                <span className="hub-time">{formatTime(item.start)}</span>
-                <span>{item.song}</span>
-                <span className="muted">{item.artist}</span>
-              </li>
-            ))}
-          </ol>
-          <p className="muted">
-            Reference audio: soundboard, {EVENT.duration / 60} min · Publishing confirmed for Nova Sector
-          </p>
-        </Reveal>
+          <HubCard
+            to="/w/festival"
+            frame="var(--violet)"
+            seed={28}
+            big="1"
+            title="Wrapped preview"
+            text={`${WRAPPED.handle}'s night`}
+            delay={0.1}
+          />
 
-        <CodeCheck />
-      </div>
+          <CodeCheck />
+        </div>
+      </section>
     </StaffShell>
+  )
+}
+
+function Steps({ data }: { data: Dashboard }) {
+  const { steps, next } = derivePipeline(data)
+  return (
+    <>
+      <section className="card hub-next" aria-labelledby="next-title">
+        <div>
+          <p className="eyebrow" id="next-title">
+            Next
+          </p>
+          <p className="hub-next-text">{next.text}</p>
+        </div>
+        <PillLink to={withEvent(next.path)} variant="violet">
+          {next.label}
+        </PillLink>
+      </section>
+
+      <ol className="hub-steps" aria-label="The three steps">
+        {steps.map((step, i) => (
+          <li key={step.id} className={`card hub-step is-${step.state}`}>
+            <span className="hub-step-top">
+              <span className="display hub-step-n" aria-hidden>
+                {i + 1}
+              </span>
+              <span className={`chip ${STATE[step.state].chip}`}>{STATE[step.state].word}</span>
+            </span>
+            <h2 className="display display-m">{step.label}</h2>
+            <p className="hub-step-count">{step.summary}</p>
+            <p className="muted">{ABOUT[step.id]}</p>
+            <PillLink to={withEvent(step.path)} variant="ghost" size="sm" aria-label={`Open ${step.label}`}>
+              Open
+            </PillLink>
+          </li>
+        ))}
+      </ol>
+
+      {data.video && (
+        <section className="card hub-video" aria-labelledby="hub-video-title">
+          <video src={videoUrl(data.video.id)} controls playsInline preload="metadata" />
+          <div className="hub-video-info">
+            <h2 id="hub-video-title" className="display display-m">
+              The video
+            </h2>
+            <p className="muted">
+              {formatLength(data.video.seconds)} · {data.video.mood} · made{' '}
+              {new Date(data.video.created_at).toLocaleString()}
+            </p>
+            <PillLink to={withEvent('/staff/video')} variant="ghost" size="sm">
+              Caption and download
+            </PillLink>
+          </div>
+        </section>
+      )}
+    </>
   )
 }
 

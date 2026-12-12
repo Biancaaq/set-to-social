@@ -1,0 +1,404 @@
+import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type EventInfo, getPreview, getProgress } from './api'
+import { getDeviceId } from './device'
+import { checkFile, formatBytes, readDuration, uploadFile, type Phase } from './uploader'
+import './UploadPage.css'
+
+type Item = {
+  id: number
+  file: File
+  seconds: number | null
+  state: 'checking' | 'rejected' | 'queued' | Phase | 'done' | 'failed'
+  sent: number
+  message?: string
+  clipId?: string
+  token?: string
+}
+
+/**
+ * The upload box: the drop zone, the queue that sends files one at a time, and the
+ * list of files with their progress. Used by the fan page and the staff Upload screen.
+ */
+export function UploadQueue({
+  event,
+  onClipSent,
+}: {
+  event: EventInfo
+  /** Called when a clip has been sent to the server. */
+  onClipSent?: () => void
+}) {
+  const [deviceId] = useState(getDeviceId)
+  const [items, setItems] = useState<Item[]>([])
+  const nextId = useRef(1)
+  const running = useRef(false)
+  const [tick, setTick] = useState(0)
+  const clipSent = useRef(onClipSent)
+  useEffect(() => {
+    clipSent.current = onClipSent
+  })
+
+  const update = (id: number, change: Partial<Item>) =>
+    setItems((list) => list.map((item) => (item.id === id ? { ...item, ...change } : item)))
+
+  // Upload queued files one at a time, so a weak signal isn't split between them.
+  useEffect(() => {
+    if (running.current) return
+    const next = items.find((item) => item.state === 'queued')
+    if (!next) return
+    running.current = true
+    uploadFile(event.hashtag, deviceId, next.file, next.seconds, (sent, phase) =>
+      update(next.id, { sent, state: phase }),
+    )
+      .then((result) => {
+        if (result.status === 'failed') {
+          update(next.id, { state: 'failed', message: result.failure_reason ?? undefined })
+          return
+        }
+        update(next.id, {
+          state: 'done',
+          sent: next.file.size,
+          clipId: result.clip_id,
+          token: result.token,
+        })
+        clipSent.current?.()
+      })
+      .catch((e: unknown) =>
+        update(next.id, {
+          state: 'failed',
+          message: e instanceof Error ? e.message : 'Something went wrong.',
+        }),
+      )
+      .finally(() => {
+        running.current = false
+        setTick((t) => t + 1) // Look for the next queued file.
+      })
+  }, [items, event, tick, deviceId])
+
+  const { limits } = event
+
+  const addFiles = async (files: File[]) => {
+    if (!files.length) return
+
+    const added: Item[] = files.map((file) => ({
+      id: nextId.current++,
+      file,
+      seconds: null,
+      sent: 0,
+      state: 'checking',
+    }))
+    setItems((list) => [...list, ...added])
+
+    for (const item of added) {
+      const seconds = await readDuration(item.file)
+      const problem = checkFile(item.file, seconds, limits)
+      update(item.id, problem ? { state: 'rejected', message: problem } : { state: 'queued', seconds })
+    }
+  }
+
+  const onPick = (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? [])
+    e.target.value = '' // Lets the same file be picked again, for example to resume.
+    void addFiles(files)
+  }
+
+  const uploading = items.some((i) =>
+    ['queued', 'checking', 'uploading', 'reconnecting', 'offline'].includes(i.state),
+  )
+
+  return (
+    <>
+      {!event.open && (
+        <p className="upload-error" role="alert">
+          Uploads for this event are closed.
+        </p>
+      )}
+
+      <section className="upload-card upload-queue">
+        <DropZone enabled={event.open} onDrop={addFiles}>
+          <label className={`pill pill-primary pill-lg upload-pick${event.open ? '' : ' is-disabled'}`}>
+            <input
+              type="file"
+              accept="video/mp4,video/quicktime,.mp4,.mov"
+              multiple
+              disabled={!event.open}
+              onChange={onPick}
+            />
+            {items.length ? 'Add more videos' : 'Choose videos'}
+          </label>
+        </DropZone>
+        <p className="upload-muted">
+          MP4 or MOV, {limits.min_seconds} seconds to {limits.max_seconds / 60} minutes, up to{' '}
+          {formatBytes(limits.max_bytes)} each.
+        </p>
+
+        {items.length > 0 && (
+          <ul className="upload-list">
+            {items.map((item) => (
+              <FileRow key={item.id} item={item} />
+            ))}
+          </ul>
+        )}
+
+        {uploading && (
+          <p className="upload-muted">
+            Keep this page open until your videos are sent. If it closes, open it again and
+            choose the same video: it continues where it stopped.
+          </p>
+        )}
+      </section>
+    </>
+  )
+}
+
+/**
+ * A dotted box that takes video files dragged in from the computer. The drop is
+ * caught anywhere in the window: a file that missed the box would be opened by the
+ * browser, which leaves the page and stops any upload in progress.
+ */
+function DropZone({
+  enabled,
+  onDrop,
+  children,
+}: {
+  enabled: boolean
+  onDrop: (files: File[]) => void
+  children: ReactNode
+}) {
+  const [over, setOver] = useState(false)
+
+  useEffect(() => {
+    // Dragged text or links are left to the browser.
+    const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? false
+
+    const onOver = (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault() // Allows the drop here.
+      if (e.dataTransfer) e.dataTransfer.dropEffect = enabled ? 'copy' : 'none'
+      setOver(true)
+    }
+    const onLeave = (e: DragEvent) => {
+      if (!e.relatedTarget) setOver(false) // Left the window, not just one element.
+    }
+    const onFileDrop = (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      setOver(false)
+      if (enabled) onDrop(Array.from(e.dataTransfer?.files ?? []))
+    }
+
+    window.addEventListener('dragenter', onOver)
+    window.addEventListener('dragover', onOver)
+    window.addEventListener('dragleave', onLeave)
+    window.addEventListener('drop', onFileDrop)
+    return () => {
+      window.removeEventListener('dragenter', onOver)
+      window.removeEventListener('dragover', onOver)
+      window.removeEventListener('dragleave', onLeave)
+      window.removeEventListener('drop', onFileDrop)
+    }
+  }, [enabled, onDrop])
+
+  return (
+    <div className={`upload-drop${enabled ? '' : ' is-off'}${over && enabled ? ' is-over' : ''}`}>
+      {enabled && (
+        <p className="upload-drop-hint">
+          {over ? 'Release to add your videos' : 'Drag and drop your videos here'}
+        </p>
+      )}
+      {children}
+    </div>
+  )
+}
+
+function FileRow({ item }: { item: Item }) {
+  const pct = item.file.size ? Math.floor((item.sent / item.file.size) * 100) : 0
+  const status = {
+    checking: 'Checking…',
+    queued: 'Waiting',
+    uploading: `Uploading ${pct}%`,
+    reconnecting: `Connection lost. Retrying… ${pct}%`,
+    offline: `Waiting for signal… ${pct}%`,
+    done: 'Sent',
+    rejected: item.message,
+    failed: item.message,
+  }[item.state]
+  const showBar = ['uploading', 'reconnecting', 'offline'].includes(item.state)
+
+  return (
+    <li className={`upload-item is-${item.state}`}>
+      <div className="upload-item-top">
+        <span className="upload-item-name">{item.file.name}</span>
+        <span className="upload-muted">{formatBytes(item.file.size)}</span>
+      </div>
+      {showBar && (
+        <div className="upload-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+          <div style={{ width: `${pct}%` }} />
+        </div>
+      )}
+      <p className="upload-item-status" aria-live="polite">
+        {status}
+      </p>
+      {item.state === 'done' && item.clipId && item.token && (
+        <ClipPreview file={item.file} clipId={item.clipId} token={item.token} />
+      )}
+    </li>
+  )
+}
+
+type Copy =
+  | { state: 'waiting' }
+  | { state: 'ready'; url: string; bytes: number }
+  | { state: 'failed' }
+  | { state: 'later' }
+
+/**
+ * The video that was just sent, side by side: the original from the phone, which shows
+ * at once, and the server's compressed copy once it's made. They play together.
+ */
+function ClipPreview({ file, clipId, token }: { file: File; clipId: string; token: string }) {
+  const original = useRef<HTMLVideoElement>(null)
+  const compressed = useRef<HTMLVideoElement>(null)
+  const [copy, setCopy] = useState<Copy>({ state: 'waiting' })
+  const [originalPlays, setOriginalPlays] = useState(true)
+  const copyUrl = copy.state === 'ready' ? copy.url : null
+
+  useEffect(() => {
+    const el = original.current
+    if (!el) return
+    const url = URL.createObjectURL(file)
+    el.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+
+  // Once the copy is here, load it muted (both have the same sound) and keep the two
+  // players in step: playing, pausing or seeking one does the same to the other.
+  useEffect(() => {
+    const a = original.current
+    const b = compressed.current
+    if (!a || !b || !copyUrl) return
+    b.src = copyUrl
+    b.muted = true
+
+    const link = (from: HTMLVideoElement, to: HTMLVideoElement) => {
+      const onPlay = () => {
+        if (!to.paused) return
+        to.currentTime = from.currentTime
+        to.play().catch(() => {}) // A player that can't play this format stays still.
+      }
+      const onPause = () => {
+        if (!to.paused) to.pause()
+      }
+      const onSeeked = () => {
+        if (Math.abs(to.currentTime - from.currentTime) > 0.25) to.currentTime = from.currentTime
+      }
+      from.addEventListener('play', onPlay)
+      from.addEventListener('pause', onPause)
+      from.addEventListener('seeked', onSeeked)
+      return () => {
+        from.removeEventListener('play', onPlay)
+        from.removeEventListener('pause', onPause)
+        from.removeEventListener('seeked', onSeeked)
+      }
+    }
+    const unlinkAB = link(a, b)
+    const unlinkBA = link(b, a)
+    return () => {
+      unlinkAB()
+      unlinkBA()
+    }
+  }, [copyUrl])
+
+  // Ask until the compressed copy is made or has failed, waiting a little longer each
+  // time: from 2 s up to 30 s, so a long video doesn't mean hundreds of requests.
+  useEffect(() => {
+    let cancelled = false
+    let timer: number | undefined
+    let url: string | undefined
+    let delay = 2000
+    const check = async () => {
+      try {
+        const progress = await getProgress(clipId, token)
+        if (progress.status === 'compressed') {
+          const blob = await getPreview(clipId, token)
+          if (cancelled) return
+          url = URL.createObjectURL(blob)
+          setCopy({ state: 'ready', url, bytes: progress.preview_bytes ?? blob.size })
+          return
+        }
+        if (progress.status === 'failed') {
+          if (!cancelled) setCopy({ state: 'failed' })
+          return
+        }
+        if (progress.status === 'uploaded' && progress.can_compress === false) {
+          // No ffmpeg on the server yet. Keep checking now and then: once it's
+          // installed, the copy is made without a restart.
+          if (!cancelled) setCopy({ state: 'later' })
+          delay = 30_000
+        } else if (!cancelled) {
+          setCopy({ state: 'waiting' })
+        }
+      } catch {
+        // No signal or the API is restarting: try again.
+      }
+      if (cancelled) return
+      timer = window.setTimeout(check, delay)
+      delay = Math.min(delay * 1.5, 30_000)
+    }
+    void check()
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [clipId, token])
+
+  const saved =
+    copy.state === 'ready' && file.size ? Math.round((1 - copy.bytes / file.size) * 100) : null
+
+  return (
+    <div className="upload-preview">
+      <figure>
+        <figcaption>
+          Original <span>{formatBytes(file.size)}</span>
+        </figcaption>
+        <video
+          ref={original}
+          controls
+          playsInline
+          preload="metadata"
+          onError={() => setOriginalPlays(false)}
+        />
+        {!originalPlays && (
+          <p className="upload-muted">This browser can't play the original's format.</p>
+        )}
+      </figure>
+
+      <figure>
+        <figcaption>
+          Compressed {copy.state === 'ready' && <span>{formatBytes(copy.bytes)}</span>}
+        </figcaption>
+        {/* Always rendered, so the ref exists when the copy arrives. */}
+        <video
+          ref={compressed}
+          controls
+          playsInline
+          preload="metadata"
+          hidden={copy.state !== 'ready'}
+        />
+        {copy.state !== 'ready' && (
+          <div className="upload-preview-empty">
+            {copy.state === 'waiting' && 'Making the compressed copy…'}
+            {copy.state === 'failed' && "Couldn't make a compressed copy. The original is saved."}
+            {copy.state === 'later' && 'The compressed copy will be made later.'}
+          </div>
+        )}
+      </figure>
+
+      {saved !== null && (
+        <p className="upload-muted upload-preview-note">
+          540p at 30 fps, {saved}% smaller. The two play together; the copy starts muted.
+        </p>
+      )}
+    </div>
+  )
+}

@@ -100,7 +100,7 @@ function Hero() {
           <div className="hero-actions">
             <PillLink to="/e/FestivalMainStage">Upload your clips</PillLink>
             <PillLink to="/staff/review" variant="ghost">
-              See the review
+              Make the video
             </PillLink>
           </div>
         </div>
@@ -273,8 +273,8 @@ function Features() {
         color="var(--yellow)"
         title={['Every phone,', 'one timeline']}
         text="Each clip's audio is matched to the soundboard recording, so a moment filmed by twelve people lines up to the frame. Clips it isn't sure about are set aside for staff, never guessed."
-        to="/staff/footage"
-        cta="Open the footage"
+        to="/staff/sync"
+        cta="Open the sync"
         flip
       >
         <SyncDemo />
@@ -286,7 +286,7 @@ function Features() {
         title={['Best angles,', 'on the beat']}
         text="The moments most people filmed are scored for sharpness, light and movement, then cut on the beat from the HD originals into a 9:16 video, with every author credited."
         to="/staff/review"
-        cta="Swipe the drafts"
+        cta="Choose the shots"
       >
         <CutDemo />
       </Feature>

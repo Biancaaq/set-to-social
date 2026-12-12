@@ -8,6 +8,7 @@
   --warn: #e5a84b;
   --bad: #e5645a;
   color-scheme: dark;
+  min-width: 0;
   background: var(--bg);
   color: var(--text);
   border-radius: 12px;
@@ -61,11 +62,15 @@
 .sv-lbl { position: absolute; left: 6px; top: 1px; font-size: 11px; z-index: 1; pointer-events: none; text-shadow: 0 0 3px #000; white-space: nowrap; }
 .sv-playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; pointer-events: none; }
 
+.sv section { overflow-x: auto; }
+.sv input[type='file'] { max-width: 100%; }
 .sv table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
 .sv td, .sv th { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); }
 .sv th { color: var(--dim); font-weight: 500; }
 
 .sv .sv-warn { color: var(--warn); }
 .sv-reference { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
-.sv-export { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
-.sv-export code { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 12px; word-break: break-all; user-select: all; }
+.sv-export { margin-top: 8px; }
+.sv-export summary { cursor: pointer; }
+.sv-export-body { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.sv-export-body code { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 12px; word-break: break-all; user-select: all; }

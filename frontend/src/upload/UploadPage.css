@@ -1,9 +1,12 @@
 /* The fan upload page: phone first, on the dark stage of the rest of the site. */
 
-.upload {
+.upload,
+.upload-queue {
   --danger: #ff7a6e;
   --ok: var(--green);
+}
 
+.upload {
   width: min(100% - 2rem, 34rem);
   margin: 0 auto;
   display: grid;

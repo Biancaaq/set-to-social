@@ -7,6 +7,7 @@ from app.routes.instagram import router as instagram_router
 from app.settings import data_dir
 from app.storage import LocalStorage
 from app.sync.routes import router as sync_router
+from app.sync.routes import sync_new_clips
 from app.worker import Worker
 
 
@@ -17,7 +18,9 @@ async def lifespan(app: FastAPI):
     app.state.db_path = root / "app.db"
     db.init(app.state.db_path)
     app.state.storage = LocalStorage(root / "uploads")
-    app.state.worker = Worker(app.state.db_path, app.state.storage)
+    app.state.worker = Worker(
+        app.state.db_path, app.state.storage, on_idle=lambda: sync_new_clips(app)
+    )
     app.state.worker.start()
     yield
     app.state.worker.stop()

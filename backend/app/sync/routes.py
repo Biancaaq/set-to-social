@@ -9,16 +9,17 @@ import logging
 import re
 import sqlite3
 import threading
+from contextlib import closing
 from dataclasses import dataclass
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from starlette.requests import ClientDisconnect
 
 from app.compress import find_ffmpeg
-from app.db import get_db, now
+from app.db import connect, get_db, now
 from app.settings import data_dir
 from app.staff_auth import require_internal_staff
 from app.sync.engine import MAX_NUDGE_MS
@@ -43,16 +44,20 @@ class Job:
     error: str | None = None
 
 
-def _job(request: Request, event_id: int) -> Job:
+def job_for(request: Request, event_id: int) -> Job:
+    return job_in(request.app, event_id)
+
+
+def job_in(app: FastAPI, event_id: int) -> Job:
     with _lock:
-        jobs = request.app.state.__dict__.setdefault("sync_jobs", {})
+        jobs = app.state.__dict__.setdefault("sync_jobs", {})
         return jobs.setdefault(event_id, Job())
 
 
 MAX_REFERENCE_BYTES = 4 * 1024**3
 
 
-def _status(job: Job, event_id: int) -> dict:
+def status_for(job: Job, event_id: int) -> dict:
     return {
         "running": job.running,
         "done": job.done,
@@ -66,7 +71,7 @@ def _status(job: Job, event_id: int) -> dict:
 @router.get("/events/{hashtag}/status")
 def status(hashtag: str, request: Request, conn: Db) -> dict:
     event_id = find_event(conn, hashtag)["id"]
-    return _status(_job(request, event_id), event_id)
+    return status_for(job_for(request, event_id), event_id)
 
 
 def nudges(conn: sqlite3.Connection) -> dict[str, float]:
@@ -124,18 +129,27 @@ def run(hashtag: str, request: Request, conn: Db) -> dict:
         raise HTTPException(
             503, detail={"message": "ffmpeg is not installed, so audio can't be read."}
         )
-    job = _job(request, event["id"])
+    job = job_for(request, event["id"])
+    if not start_sync(job, event["id"]):
+        raise HTTPException(409, detail={"message": "Sync is already running."})
+    return status_for(job, event["id"])
+
+
+def start_sync(job: Job, event_id: int) -> bool:
+    """Runs sync for the event on its own thread. False if it is already running."""
     with _lock:
         if job.running:
-            raise HTTPException(409, detail={"message": "Sync is already running."})
+            return False
         job.running, job.done, job.total, job.error = True, 0, 0, None
 
     def progress(done: int, total: int) -> None:
         job.done, job.total = done, total
 
+    root = data_dir()
+
     def work() -> None:
         try:
-            run_event_sync(data_dir(), event["id"], progress)
+            run_event_sync(root, event_id, progress)
         except Exception as e:  # shown to staff, so keep it readable
             log.exception("sync failed")
             job.error = str(e) if str(e) else "Sync failed. See the API log."
@@ -143,7 +157,34 @@ def run(hashtag: str, request: Request, conn: Db) -> dict:
             job.running = False
 
     threading.Thread(target=work, name="sync", daemon=True).start()
-    return _status(job, event["id"])
+    return True
+
+
+def sync_new_clips(app: FastAPI) -> None:
+    """Syncs, without anybody asking, each event with processed clips the last sync
+    hasn't seen. The worker calls this when it has nothing else to do."""
+    with closing(connect(app.state.db_path)) as conn:
+        rows = conn.execute(
+            """
+            SELECT ct.event_id, c.id, c.status
+            FROM clips c JOIN contributors ct ON ct.id = c.contributor_id
+            WHERE c.status IN ('uploaded', 'compressing')
+               OR (c.audio_key IS NOT NULL
+                   AND c.status IN ('compressed', 'synced', 'unsynced'))
+            """
+        ).fetchall()
+    events: dict[int, list[sqlite3.Row]] = {}
+    for row in rows:
+        events.setdefault(row["event_id"], []).append(row)
+    # A run that failed isn't repeated until the clips waiting for one change.
+    tried = app.state.__dict__.setdefault("sync_tried", {})
+    for event_id, clips in events.items():
+        new = frozenset(c["id"] for c in clips if c["status"] == "compressed")
+        arriving = any(c["status"] in ("uploaded", "compressing") for c in clips)
+        if arriving or len(clips) < 2 or not new or tried.get(event_id) == new:
+            continue
+        if start_sync(job_in(app, event_id), event_id):
+            tried[event_id] = new
 
 
 @router.get("/clips/{clip_id}/preview")

@@ -33,13 +33,35 @@ Each upload gets a compressed copy (540p, 30 fps, about 1 Mbit/s) made with
 `ffmpeg` on your PATH, or set `SETTOSOCIAL_FFMPEG` to its full path. Without it, uploads
 still work, and their copies are made once ffmpeg is there and the API restarts.
 
+### Staff area and demo mode
+
+Staff routes (`/api/admin`) need a Google sign-in whose owner or admin role is set in
+`SETTOSOCIAL_OWNER_EMAILS` or granted by an owner. To try the whole pipeline alone on your own
+computer, set `SETTOSOCIAL_DEMO_MODE=1` in the root `.env` and restart the API. Then:
+
+- Requests from this computer act as a local owner without signing in. This only applies when the
+  `Host` is `localhost`, `127.0.0.1` or `[::1]`, any `Origin` is too, and no Cloudflare header is
+  present. Google sign-in still works and takes over.
+- Every clip counts as its own camera, so one person's uploads are enough for a video.
+
+Never set it on a deployed server.
+
+The flow at http://localhost:5173/staff: **upload** clips, **Select & Sync** the segments (automatic,
+manual or swipe), then play and download the finished **video**. Sync runs in the background once
+new clips are processed; its screen is hidden for now, at `/staff/sync`.
+
+Demo mode doesn't make a video from the choice. Whatever is chosen, it waits 10 s and shows the
+a video that already exists, preferably the event's own (`backend/app/demo.py`). Nothing is rendered
+for it. To make an event's video ahead of time:
+
+    uv run --directory backend python -m app.demo <hashtag>
+
 ### Admin dashboard
 
 http://localhost:5173/admin lists every uploaded clip and makes the event's video from them,
-with the finished video at the top. It has no sign-in by default, so anyone who can reach
-the server can see every clip. Set `SETTOSOCIAL_ADMIN_KEY` to require that key.
+with the finished video at the top. It needs the same sign-in as the staff area (or demo mode).
 
-A video needs processed clips from at least two different people. Each clip is placed on
+A video needs processed clips from at least two different people (two uploads in demo mode). Each clip is placed on
 the music's timeline by matching its sound to the longest clip's (`backend/app/pipeline/sync.py`,
 which uses `backend/app/sync`). A clip that can't be matched with confidence, or drifts too
 far, is left out of the video instead of being guessed. There's no soundboard upload in the
