@@ -49,20 +49,18 @@ test('does not open any other endpoints or accept cross-origin requests', async 
     { Origin: 'https://elsewhere.test' }, '{}')).status, 403)
 })
 
-test('Instagram preview and confirmation are public exact POST routes', async (t) => {
+test('Instagram invite and verification endpoints allow exact same-origin POSTs', async (t) => {
   const calls = []
   t.mock.method(globalThis, 'fetch', async (url, opts) => {
     calls.push([new URL(url).pathname, opts.method])
     return Response.json({ username: 'storyfan' })
   })
-  for (const action of ['preview', 'confirm']) {
-    const path = '/api/instagram/invite/' + action
+  const paths = ['invite/preview', 'invite/confirm', 'verification/start', 'verification/confirm']
+    .map(route => '/api/instagram/' + route)
+  for (const path of paths) {
     assert.equal((await send(path, 'GET')).status, 404)
     assert.equal((await send(path, 'POST', { Origin: 'https://other.example' }, '{}')).status, 403)
     assert.equal((await send(path, 'POST', { Origin: site }, '{"token":"signed"}')).status, 200)
   }
-  assert.deepEqual(calls, [
-    ['/api/instagram/invite/preview', 'POST'],
-    ['/api/instagram/invite/confirm', 'POST'],
-  ])
+  assert.deepEqual(calls, paths.map(path => [path, 'POST']))
 })
