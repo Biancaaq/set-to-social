@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState, type FormEvent } from 'react'
 import { GoogleSignIn } from '../GoogleSignIn'
-import { getAccessRoster, grantAccess, type AccessRoster, type InvitedRole } from '../admin/api'
+import * as api from '../admin/api'
 import { Link } from '../ui/router'
 import { StaffShell } from './StaffShell'
 import { StaffAccessContext } from './staffAccessContext'
@@ -27,9 +27,9 @@ export default function AccessPage() {
 }
 
 function AccessRosterView() {
-  const [roster, setRoster] = useState<AccessRoster | null>(null)
+  const [roster, setRoster] = useState<api.AccessRoster | null>(null)
   const [email, setEmail] = useState('')
-  const [role, setRole] = useState<InvitedRole>('user')
+  const [role, setRole] = useState<api.InvitedRole>('user')
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -37,7 +37,7 @@ function AccessRosterView() {
 
   useEffect(() => {
     const controller = new AbortController()
-    void getAccessRoster(controller.signal).then((data) => {
+    void api.getAccessRoster(controller.signal).then((data) => {
       if (!controller.signal.aborted) {
         setRoster(data)
         setError('')
@@ -48,19 +48,23 @@ function AccessRosterView() {
     return () => controller.abort()
   }, [revision])
 
-  async function save(address: string, nextRole: InvitedRole) {
+  async function change(address: string, action: api.MemberAction, nextRole?: api.InvitedRole) {
     if (pending) return false
     setPending(true)
     setNotice('')
     setError('')
     try {
-      const updated = await grantAccess(address, nextRole)
-      setRoster((current) => current && {
-        ...current,
-        people: [...current.people.filter((person) => person.email !== updated.email), updated]
-          .sort((a, b) => a.email.localeCompare(b.email)),
+      const updated = await api.changeAccess(address, action, nextRole)
+      setRoster((current) => {
+        if (!current) return current
+        const people = current.people.filter((person) => person.email !== updated.email)
+        if (updated.status !== 'removed') people.push({ email: updated.email, role: updated.role, status: updated.status })
+        return { ...current, people: people.sort((a, b) => a.email.localeCompare(b.email)) }
       })
-      setNotice(`Saved ${updated.role} access for ${updated.email}. No email was sent.`)
+      const detail = action === 'remove' ? 'Removed from the project'
+        : action === 'suspend' ? 'Suspended'
+          : action === 'restore' ? 'Restored' : `Saved ${updated.role} access for`
+      setNotice(`${detail} ${updated.email}.`)
       return true
     } catch (reason) { setError(describe(reason)); return false }
     finally { setPending(false) }
@@ -68,16 +72,15 @@ function AccessRosterView() {
 
   async function add(e: FormEvent) {
     e.preventDefault()
-    if (await save(email.trim(), role)) { setEmail(''); setRole('user') }
+    if (await change(email.trim(), 'grant', role)) { setEmail(''); setRole('user') }
   }
-
   return (
     <div className="access-grid">
       <section className="card access-card" aria-labelledby="access-owners">
         <h2 id="access-owners">Owners</h2>
         <p>Only owners can manage people and change settings. These accounts can’t be changed here.</p>
-        {roster && <ul className="access-list">{roster.owners.map((address) =>
-          <li key={address}><span>{address}</span><strong>Owner</strong></li>)}</ul>}
+        {roster && <ul className="access-list">{(roster.owners ?? []).map((address) =>
+          <li key={address}><span>{address}</span><strong>Permanent owner</strong></li>)}</ul>}
       </section>
       <section className="card access-card" aria-labelledby="access-add">
         <h2 id="access-add">Add person</h2>
@@ -94,14 +97,14 @@ function AccessRosterView() {
       </section>
       <section className="card access-card" aria-labelledby="access-members">
         <h2 id="access-members">Granted access</h2>
-        <p>This list shows team grants, not everyone who signs in to the read-only dashboard.</p>
+        <p>See who is an Admin, change roles, or suspend and remove access. This list does not include public read-only viewers.</p>
         {!roster && !error && <p role="status">Loading people…</p>}
         {roster?.people.length === 0 && <p>No other accounts have been granted access yet.</p>}
         {roster && roster.people.length > 0 && <ul className="access-list">
-          {roster.people.map((person) => <li key={person.email}>
-            <span>{person.email}</span>
-            <MemberRole key={person.role} email={person.email} role={person.role} pending={pending} save={save} />
-          </li>)}
+          {roster.people.map((person) => <MemberRow
+            key={person.email + ':' + person.role + ':' + person.status}
+            member={person} pending={pending} change={change}
+          />)}
         </ul>}
         {error && <p role="alert">{error} <button type="button" onClick={() => retry((n) => n + 1)}>Reload list</button></p>}
         {notice && <p role="status">{notice}</p>}
@@ -111,7 +114,7 @@ function AccessRosterView() {
 }
 
 function RoleSelect({ value, onChange, label }: {
-  value: InvitedRole; onChange: (value: InvitedRole) => void; label?: string
+  value: api.InvitedRole; onChange: (value: api.InvitedRole) => void; label?: string
 }) {
   return (
     <select value={value} aria-label={label} onChange={(e) => onChange(e.target.value === 'admin' ? 'admin' : 'user')}>
@@ -121,17 +124,42 @@ function RoleSelect({ value, onChange, label }: {
   )
 }
 
-function MemberRole({ email, role, pending, save }: {
-  email: string; role: InvitedRole; pending: boolean
-  save: (email: string, role: InvitedRole) => Promise<boolean>
+function MemberRow({ member, pending, change }: {
+  member: api.AccessMember
+  pending: boolean
+  change: (email: string, action: api.MemberAction, role?: api.InvitedRole) => Promise<boolean>
 }) {
+  const { email, role, status } = member
   const [choice, setChoice] = useState(role)
+  const [confirm, setConfirm] = useState(false)
+  const suspended = status === 'suspended'
   return (
-    <div className="access-role">
-      <RoleSelect value={choice} onChange={setChoice} label={`Role for ${email}`} />
-      <button type="button" disabled={pending || choice === role} onClick={() => void save(email, choice)}>
-        Save role
-      </button>
-    </div>
+    <li>
+      <div className="access-person">
+        <strong>{email}</strong>
+        <span>{role === 'admin' ? 'Admin' : 'User'} · {suspended ? 'Suspended' : 'Active'}</span>
+      </div>
+      {confirm ? (
+        <div className="access-confirm">
+          <p>Remove access for this account? It can be added again manually.</p>
+          <div className="access-role">
+            <button type="button" disabled={pending} onClick={() => void change(email, 'remove')}>Confirm removal</button>
+            <button type="button" disabled={pending} onClick={() => setConfirm(false)}>Cancel</button>
+          </div>
+        </div>
+      ) : (
+        <div className="access-role">
+          {!suspended && <>
+            <RoleSelect value={choice} onChange={setChoice} label={`Role for ${email}`} />
+            <button type="button" disabled={pending || choice === role}
+              onClick={() => void change(email, 'grant', choice)}>Save role</button>
+          </>}
+          <button type="button" disabled={pending} onClick={() => void change(email, suspended ? 'restore' : 'suspend')}>
+            {suspended ? 'Restore' : 'Suspend'}
+          </button>
+          <button type="button" disabled={pending} onClick={() => setConfirm(true)}>Remove</button>
+        </div>
+      )}
+    </li>
   )
 }
