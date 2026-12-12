@@ -23,7 +23,12 @@ from app.pipeline.music import analyze_music
 from app.pipeline.planner import build_plan, caption, segments_from_picks
 from app.pipeline.render import render
 from app.pipeline.run import analyze_clips
+from app.settings import data_dir
 from app.storage import LocalStorage
+from app.sync.report import reference_file
+
+# What `reference_clip` holds when the music is the soundboard recording, not a clip.
+SOUNDBOARD = "soundboard"
 
 
 class CannotMakeVideo(RuntimeError):
@@ -34,8 +39,10 @@ def ready_clips(conn: sqlite3.Connection, event_id: int) -> list[sqlite3.Row]:
     """Clips that have their compressed copy, oldest first."""
     return conn.execute(
         """
-        SELECT clips.*, contributors.handle, contributors.id AS person
+        SELECT clips.*, contributors.handle, contributors.id AS person,
+               COALESCE(clip_nudges.nudge_ms, 0) AS nudge_ms
         FROM clips JOIN contributors ON contributors.id = clips.contributor_id
+        LEFT JOIN clip_nudges ON clip_nudges.clip_id = clips.id
         WHERE contributors.event_id = ? AND clips.status = 'compressed'
         ORDER BY clips.created_at, clips.id
         """,
@@ -130,30 +137,42 @@ def _prepare(
 ) -> tuple[Event, str, Path]:
     """The pipeline's input for the clips, and the file with the music.
 
-    The music is the sound of one clip: the longest, or `reference_id` when the segments
-    were planned earlier, because their times are measured on that clip's clock.
+    The music is the soundboard recording when staff uploaded one (spec I-7), otherwise
+    the sound of one clip: the longest, or `reference_id` when the segments were planned
+    earlier, because their times are measured on that clock. Returns what the music is:
+    SOUNDBOARD or a clip id.
     """
     folder.mkdir(parents=True, exist_ok=True)
 
     stage("Preparing the sound")
     originals = [storage.path(r["storage_key"]) for r in rows]
     infos = [video_info(path) for path in originals]
-    with_sound = [i for i, info in enumerate(infos) if info.has_audio]
-    if not with_sound:
-        raise CannotMakeVideo("None of the clips has sound.")
-    # There's no soundboard upload yet, so a clip's own sound is the music.
-    if reference_id is None:
-        longest = max(with_sound, key=lambda i: infos[i].duration)
+    soundboard = reference_file(data_dir(), event["id"])
+    if reference_id == SOUNDBOARD and not soundboard.is_file():
+        raise CannotMakeVideo(
+            "The soundboard recording isn't available any more. Make a new video."
+        )
+    if reference_id in (None, SOUNDBOARD) and soundboard.is_file():
+        source, music_id = soundboard, SOUNDBOARD
     else:
-        longest = next((i for i in with_sound if rows[i]["id"] == reference_id), None)
-        if longest is None:
-            raise CannotMakeVideo(
-                "The clip whose sound was the music isn't available any more. "
-                "Make a new video."
+        with_sound = [i for i, info in enumerate(infos) if info.has_audio]
+        if not with_sound:
+            raise CannotMakeVideo("None of the clips has sound.")
+        if reference_id is None:
+            longest = max(with_sound, key=lambda i: infos[i].duration)
+        else:
+            longest = next(
+                (i for i in with_sound if rows[i]["id"] == reference_id), None
             )
+            if longest is None:
+                raise CannotMakeVideo(
+                    "The clip whose sound was the music isn't available any more. "
+                    "Make a new video."
+                )
+        source, music_id = originals[longest], rows[longest]["id"]
     reference = folder / "reference.wav"
     run(
-        ["-i", str(originals[longest]), *flags("-map 0:a:0 -vn"),
+        ["-i", str(source), *flags("-map 0:a:0 -vn"),
          *flags("-af aresample=48000:async=1:first_pts=0 -c:a pcm_s16le"), str(reference)]
     )  # fmt: skip
 
@@ -168,6 +187,7 @@ def _prepare(
             duration=info.duration,
             offset=place.offset,
             rate=place.rate,
+            nudge=row["nudge_ms"] / 1000,  # staff's correction (spec IV-5)
             confidence=place.confidence,
         )
         for row, original, info, place in zip(
@@ -180,7 +200,7 @@ def _prepare(
         reference_audio=reference,
         clips=clips,
     )
-    return pipeline_event, rows[longest]["id"], reference
+    return pipeline_event, music_id, reference
 
 
 def _plan(
