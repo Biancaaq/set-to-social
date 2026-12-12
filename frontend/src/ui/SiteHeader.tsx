@@ -172,7 +172,7 @@ export function SiteHeader() {
           <PillLink to="/e/FestivalMainStage" variant="ghost" className="site-hide-s">
             Upload clips
           </PillLink>
-          <PillLink to="/staff">{localDev ? 'Staff demo' : 'Staff login'}</PillLink>
+          <PillLink to="/staff">{localDev ? 'Local staff' : 'Staff login'}</PillLink>
           <button
             type="button"
             className="site-burger"

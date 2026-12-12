@@ -5,8 +5,9 @@ import { GoogleSignIn } from '../GoogleSignIn'
 import { auth } from '../firebase'
 import { localDev } from '../localDev'
 import * as api from './api'
-import type { Clip, Dashboard, EventName, Mode, Video } from './api'
-import Review from './Review'
+import type { Clip, Dashboard, EventName, Video } from './api'
+import Review, { type View } from './Review'
+import { activeJobs, describeDraft, failedJobs, isBusy, preparationText } from '../staff/pipeline'
 import { deleteReference, getStatus, uploadReference } from '../sync/api'
 import './AdminPage.css'
 
@@ -17,24 +18,24 @@ export default function AdminPage() {
   const [events, setEvents] = useState<EventName[]>([])
   const [hashtag, setHashtag] = useState('')
   const [ready, setReady] = useState(false)
-  // True when the session came from demo mode, not from a Google account.
-  const [demo, setDemo] = useState(false)
+  // True when the session came from the local app, not from a Google account.
+  const [local, setLocal] = useState(false)
   const [error, setError] = useState('')
   const [revision, retry] = useState(0)
 
   useEffect(() => {
-    // A local demo session needs no Google account, so ask for one first. Any failure
+    // A local session needs no Google account, so ask for one first. Any failure
     // (the production API answers 401 or 404) leaves the Google flow as it always was.
     const lifetime = new AbortController()
     let pending: AbortController | undefined
     let probe: 'pending' | 'ok' | 'failed' = localDev ? 'pending' : 'failed'
-    let demoSession: { staff: api.StaffSession; found: EventName[] } | null = null
+    let localSession: { staff: api.StaffSession; found: EventName[] } | null = null
     let noAccount = !auth
-    let taken = false // a Google account is signing in, and wins over the demo session
+    let taken = false // a Google account is signing in, and wins over the local session
 
     const enter = (staff: api.StaffSession, found: EventName[], viaGoogle: boolean) => {
       setSession(staff)
-      setDemo(!viaGoogle)
+      setLocal(!viaGoogle)
       setEvents(found)
       setHashtag((previous) => found.some((candidate) => previous === candidate.hashtag)
         ? previous : found[0]?.hashtag ?? '')
@@ -48,7 +49,7 @@ export default function AdminPage() {
     }
     const fallBack = () => {
       if (taken) return
-      if (demoSession) enter(demoSession.staff, demoSession.found, false)
+      if (localSession) enter(localSession.staff, localSession.found, false)
       else if (probe === 'failed' && noAccount) signedOut()
     }
 
@@ -57,7 +58,7 @@ export default function AdminPage() {
       const found = internal(staff) ? await api.getEvents(lifetime.signal) : []
       if (lifetime.signal.aborted) return
       probe = 'ok'
-      demoSession = { staff, found }
+      localSession = { staff, found }
       fallBack()
     }).catch(() => {
       if (lifetime.signal.aborted) return
@@ -87,7 +88,7 @@ export default function AdminPage() {
         enter(staff, found, true)
       }).catch((e: unknown) => {
         if (check.signal.aborted) return
-        if (demoSession) return enter(demoSession.staff, demoSession.found, false)
+        if (localSession) return enter(localSession.staff, localSession.found, false)
         setSession(null)
         setReady(true)
         setError(message(e))
@@ -133,7 +134,7 @@ export default function AdminPage() {
           </select>
         )}
         {internal && <Link to="/staff/uploads" className="pill pill-ghost pill-sm">All uploads</Link>}
-        {!demo && <button type="button" onClick={() => void endSession()}>Sign out</button>}
+        {!local && <button type="button" onClick={() => void endSession()}>Sign out</button>}
       </header>
       {error && <p role="alert">{error}</p>}
       {session.can_manage_access && <p><Link to="/staff/access">Manage project access</Link></p>}
@@ -187,8 +188,10 @@ function EventDashboard({ hashtag, onSignedOut, canEdit }: { hashtag: string; on
   const [data, setData] = useState<Dashboard | null>(null)
   const [error, setError] = useState('')
   const [asking, setAsking] = useState(false)
-  // Bumped to fetch again right away, after asking for a video.
+  // Bumped to fetch again right away, after asking for something.
   const [version, setVersion] = useState(0)
+  // The draft staff are choosing the segments of.
+  const [open, setOpen] = useState<{ id: number; view: View } | null>(null)
 
   useEffect(() => {
     let timer: number | undefined
@@ -202,8 +205,7 @@ function EventDashboard({ hashtag, onSignedOut, canEdit }: { hashtag: string; on
           if (cancelled) return
           setData(next)
           setError('')
-          const busy = next.job?.status === 'queued' || next.job?.status === 'running'
-          timer = window.setTimeout(poll, busy ? 2000 : 5000)
+          timer = window.setTimeout(poll, isBusy(next) ? 2000 : 5000)
         })
         .catch((e: unknown) => {
           if (cancelled) return
@@ -222,12 +224,9 @@ function EventDashboard({ hashtag, onSignedOut, canEdit }: { hashtag: string; on
 
   if (!data) return <p role={error ? 'alert' : undefined}>{error || 'Loading…'}</p>
 
-  const busy = data.job?.status === 'queued' || data.job?.status === 'running'
-
-  function reopen(id: number) {
+  function ask(action: Promise<unknown>) {
     setAsking(true)
-    api
-      .retrySelection(id)
+    action
       .catch((e: unknown) => setError(message(e)))
       .finally(() => {
         setAsking(false)
@@ -235,28 +234,50 @@ function EventDashboard({ hashtag, onSignedOut, canEdit }: { hashtag: string; on
       })
   }
 
-  function create(mode: Mode) {
-    setAsking(true)
-    api
-      .requestVideo(hashtag, mode)
-      .catch((e: unknown) => setError(message(e)))
-      .finally(() => {
-        setAsking(false)
-        setVersion((v) => v + 1)
-      })
-  }
+  const openDraft = (id: number) => setOpen({ id, view: 'manual' })
+  const status = preparationText(data)
 
   return (
     <>
       {error && <p role="alert">{error}</p>}
+      {!data.worker.running && (
+        <p className="admin-warning" role="alert">
+          The background worker isn't running, so new uploads, drafts and videos are waiting.
+        </p>
+      )}
 
       <section className="admin-card" aria-labelledby="final-clip">
-        <h2 id="final-clip">Final clip</h2>
-        {data.video ? (
-          <FinalClip video={data.video} />
-        ) : (
-          <div className="admin-empty">No clip has been created yet.</div>
-        )}
+        <h2 id="final-clip">Final clips</h2>
+        {activeJobs(data).map((job) => (
+          <p key={job.id} role="status">
+            {job.stage ?? 'Waiting to start'}… This can take a few minutes.
+          </p>
+        ))}
+        {failedJobs(data).map((job) => (
+          <div key={job.id}>
+            <p role="alert">{job.error}</p>
+            {canEdit && (
+              <p className="admin-actions">
+                {job.can_retry && (
+                  <button type="button" disabled={asking} onClick={() => ask(api.retrySelection(job.id).then(() => openDraft(job.id)))}>
+                    Choose again
+                  </button>
+                )}
+                <button type="button" disabled={asking} onClick={() => ask(api.cancelReview(job.id))}>
+                  Discard
+                </button>
+              </p>
+            )}
+          </div>
+        ))}
+        {data.videos.map((video) => (
+          <FinalClip
+            key={video.id}
+            video={video}
+            onReopen={canEdit && video.can_reopen ? () => ask(api.reopenVideo(video.id).then(({ id }) => openDraft(id))) : undefined}
+          />
+        ))}
+        {data.videos.length === 0 && <div className="admin-empty">No clip has been created yet.</div>}
 
         {!data.sync_available && (
           <p className="admin-warning">
@@ -264,55 +285,45 @@ function EventDashboard({ hashtag, onSignedOut, canEdit }: { hashtag: string; on
             camera angles won't line up in time.
           </p>
         )}
-        {busy && (
-          <p role="status">
-            {data.job?.stage ?? 'Waiting to start'}… This can take a few minutes.
-          </p>
-        )}
-        {data.job?.status === 'failed' && <p role="alert">{data.job.error}</p>}
-        {canEdit && data.job?.status === 'failed' && data.job.can_retry && (
-          <p>
-            <button type="button" onClick={() => reopen(data.job!.id)} disabled={asking}>
-              Choose again
-            </button>{' '}
-            <span className="admin-muted">Your segment choices were kept.</span>
-          </p>
-        )}
-
-        {canEdit && <>
-        <div className="admin-actions">
-          <button
-            type="button"
-            className="admin-primary"
-            onClick={() => create('auto')}
-            disabled={asking || data.blocked !== null}
-          >
-            {data.video ? 'Create a new clip' : 'Create clip'}
-          </button>
-          <button type="button" onClick={() => create('manual')} disabled={asking || data.blocked !== null}>
-            Choose the segments
-          </button>
-          <button type="button" onClick={() => create('mix')} disabled={asking || data.blocked !== null}>
-            Mix: swipe through segments
-          </button>
-          {data.blocked && !busy && <span className="admin-muted">{data.blocked}</span>}
-        </div>
-        <p className="admin-muted">
-          Automatic picks every camera for you. The other two find more segments than the video needs,
-          and you choose which ones go in, from a list or by swiping through them.
-          {data.job?.status === 'review' && ' Starting a new clip drops the segments you are choosing from.'}
-        </p>
-        </>}
       </section>
+
+      {canEdit && (
+        <section className="admin-card" aria-labelledby="drafts">
+          <h2 id="drafts">Drafts</h2>
+          {status && <p role="status">{status}</p>}
+          {data.drafts.length === 0 && !status && (
+            <p className="admin-muted">{data.blocked ?? 'There are no drafts now. New footage brings new ones.'}</p>
+          )}
+          {data.drafts.map((draft, i) => (
+            <div key={draft.id} className="admin-actions">
+              <span>
+                <strong>Draft {i + 1}</strong> <span className="admin-muted">{describeDraft(draft)}</span>
+              </span>
+              <button type="button" onClick={() => setOpen({ id: draft.id, view: 'mix' })}>
+                Swipe
+              </button>
+              <button type="button" onClick={() => setOpen({ id: draft.id, view: 'manual' })}>
+                Pick from a list
+              </button>
+              <button type="button" className="admin-primary" disabled={asking} onClick={() => ask(api.finishSelection(draft.id))}>
+                Render
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
 
       {canEdit && <SoundboardCard hashtag={hashtag} />}
 
-      {canEdit && data.job?.status === 'review' && (
+      {canEdit && open && data.drafts.some((draft) => draft.id === open.id) && (
         <Review
-          key={data.job.id}
-          renderId={data.job.id}
-          initialMode={data.job.mode}
-          onFinished={() => setVersion((v) => v + 1)}
+          key={`${open.id}-${open.view}`}
+          renderId={open.id}
+          initialView={open.view}
+          onFinished={() => {
+            setOpen(null)
+            setVersion((v) => v + 1)
+          }}
         />
       )}
 
@@ -336,10 +347,10 @@ function EventDashboard({ hashtag, onSignedOut, canEdit }: { hashtag: string; on
   )
 }
 
-function FinalClip({ video }: { video: Video }) {
+function FinalClip({ video, onReopen }: { video: Video; onReopen?: () => void }) {
   return (
     <div className="admin-final">
-      <video key={video.id} src={api.videoUrl(video.id)} controls playsInline preload="metadata" />
+      <video src={api.videoUrl(video.id)} controls playsInline preload="metadata" />
       <div>
         <p className="admin-muted">
           {Math.round(video.seconds)} s · {video.mood} · made{' '}
@@ -347,6 +358,13 @@ function FinalClip({ video }: { video: Video }) {
         </p>
         <p className="admin-caption">{video.caption}</p>
         <a href={`${api.videoUrl(video.id)}?download=true`}>Download MP4</a>
+        {onReopen && (
+          <p>
+            <button type="button" onClick={onReopen}>
+              Change the picks
+            </button>
+          </p>
+        )}
       </div>
     </div>
   )
@@ -383,7 +401,7 @@ function SoundboardCard({ hashtag }: { hashtag: string }) {
       {error && <p role="alert">{error}</p>}
       {has ? (
         <p>
-          A recording is added. New videos and the sync use it as the music.{' '}
+          A recording is added. New drafts and the sync use it as the music.{' '}
           <button type="button" disabled={busy} onClick={() => change(deleteReference(hashtag), false)}>
             Remove it
           </button>
@@ -392,7 +410,7 @@ function SoundboardCard({ hashtag }: { hashtag: string }) {
         <>
           <p className="admin-muted">
             Recommended, not required. Without it, the longest clip's sound is the music and clips are matched
-            to each other.
+            to each other. Adding one syncs and prepares the drafts again.
           </p>
           <input
             type="file"
@@ -439,7 +457,7 @@ function ClipCard({ clip }: { clip: Clip }) {
         {STATUS[clip.status] ?? clip.status}
       </span>
       {clip.used_seconds !== null && (
-        <span className="admin-used">In the final clip: {clip.used_seconds.toFixed(1)} s</span>
+        <span className="admin-used">In the latest clip: {clip.used_seconds.toFixed(1)} s</span>
       )}
       {clip.failure_reason && <span role="alert">{clip.failure_reason}</span>}
     </li>

@@ -16,7 +16,7 @@ ADMIN = "admin@example.org"
 USER = "user@example.org"
 VISITOR = "visitor@example.org"
 STATUS = f"/api/admin/sync/events/{HASHTAG}/status"
-RUN = f"/api/admin/sync/events/{HASHTAG}/run"
+RESULTS = f"/api/admin/sync/events/{HASHTAG}/results"
 
 
 @pytest.fixture
@@ -48,7 +48,7 @@ def sign_in(client: TestClient, email: str) -> None:
 
 def test_nobody_signed_out_reaches_sync(client: TestClient) -> None:
     assert client.get(STATUS).status_code == 401
-    assert client.post(RUN).status_code == 401
+    assert client.get(RESULTS).status_code == 401
     assert client.put(f"{STATUS[:-7]}/reference", content=b"x").status_code == 401
 
 
@@ -59,7 +59,7 @@ def test_people_without_an_admin_role_are_turned_away(
     sign_in(people, email)
 
     assert people.get(STATUS).status_code == 403
-    assert people.post(RUN).status_code != 202
+    assert people.get(RESULTS).status_code == 403
     assert people.delete(f"{STATUS[:-7]}/reference").status_code == 403
 
 

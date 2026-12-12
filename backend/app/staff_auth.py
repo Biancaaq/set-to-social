@@ -162,7 +162,7 @@ def digest(token: str) -> str:
 
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
-DEMO_STAFF = Staff("demo@localhost", "owner")
+LOCAL_STAFF = Staff("local@localhost", "owner")
 
 
 def local_host(value: str) -> bool:
@@ -181,13 +181,13 @@ def local_host(value: str) -> bool:
         return False
 
 
-def demo_staff(request: Request) -> Staff | None:
+def local_staff(request: Request) -> Staff | None:
     """A sample owner only on the dedicated local development app.
 
-    Production never sets local_demo, even if a tunnel or client presents a localhost Host.
+    Production never sets app.state.local, even if a tunnel or client presents a localhost Host.
     The local app additionally rejects non-loopback hosts, cross-site origins and tunnel headers.
     """
-    if not request.app.state.local_demo:
+    if not request.app.state.local:
         return None
     if "cf-connecting-ip" in request.headers or "cf-ray" in request.headers:
         return None
@@ -197,7 +197,7 @@ def demo_staff(request: Request) -> Staff | None:
     origin = request.headers.get("origin")
     if origin is not None and (origin == "null" or not local_host(origin)):
         return None
-    return DEMO_STAFF
+    return LOCAL_STAFF
 
 
 def read_staff(
@@ -211,9 +211,9 @@ def read_staff(
             "SELECT email FROM staff_sessions WHERE token_hash = ? AND expires > ?",
             (digest(session), int(time.time())),
         ).fetchone()
-    # A demo request is allowed any local origin, which check_origin would refuse.
-    if row is None and (demo := demo_staff(request)):
-        return demo
+    # A local request is allowed any local origin, which check_origin would refuse.
+    if row is None and (local := local_staff(request)):
+        return local
     check_origin(request)
     if not row:
         raise reject_login()

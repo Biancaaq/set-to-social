@@ -1,68 +1,44 @@
-"""Staff screen API for sync: start a run, follow it, read the result, play the clips.
+"""Staff screen API for sync: follow it, read the result, nudge and play the clips.
 
-These are staff routes: they show other people's footage. There is no staff sign-in
-yet, so they are not in the production gateway's allow-list on purpose.
+The worker runs sync by itself (app.prepare). These are staff routes: they show other
+people's footage. There is no staff sign-in yet, so they are not in the production
+gateway's allow-list on purpose.
 """
 
 import json
-import logging
 import re
 import sqlite3
-import threading
-from contextlib import closing
-from dataclasses import dataclass
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from starlette.requests import ClientDisconnect
 
-from app.compress import find_ffmpeg
-from app.db import connect, get_db, now
+from app import prepare
+from app.db import get_db, now, worker_state
 from app.settings import data_dir
 from app.staff_auth import require_internal_staff
 from app.sync.engine import MAX_NUDGE_MS
 from app.sync.export import ExportError, export_dir, export_event
-from app.sync.report import reference_file, result_path, run_event_sync
+from app.sync.report import reference_file, result_path
 from app.uploads import find_event, storage
 
-log = logging.getLogger(__name__)
 router = APIRouter(
     prefix="/api/admin/sync", dependencies=[Depends(require_internal_staff)]
 )
 Db = Annotated[sqlite3.Connection, Depends(get_db)]
 CLIP_ID = re.compile(r"[0-9a-f]{32}")
-_lock = threading.Lock()
-
-
-@dataclass
-class Job:
-    running: bool = False
-    done: int = 0
-    total: int = 0
-    error: str | None = None
-
-
-def job_for(request: Request, event_id: int) -> Job:
-    return job_in(request.app, event_id)
-
-
-def job_in(app: FastAPI, event_id: int) -> Job:
-    with _lock:
-        jobs = app.state.__dict__.setdefault("sync_jobs", {})
-        return jobs.setdefault(event_id, Job())
-
-
 MAX_REFERENCE_BYTES = 4 * 1024**3
 
 
-def status_for(job: Job, event_id: int) -> dict:
+def summary(event_id: int, step: dict) -> dict:
+    """The sync step (see prepare.states) as the staff screens read it."""
     return {
-        "running": job.running,
-        "done": job.done,
-        "total": job.total,
-        "error": job.error,
+        "state": step["state"],
+        "done": step["done"],
+        "total": step["total"],
+        "error": step["error"],
         # A soundboard recording makes sync match every clip to it (spec IV-1).
         "has_reference": reference_file(data_dir(), event_id).is_file(),
     }
@@ -71,7 +47,14 @@ def status_for(job: Job, event_id: int) -> dict:
 @router.get("/events/{hashtag}/status")
 def status(hashtag: str, request: Request, conn: Db) -> dict:
     event_id = find_event(conn, hashtag)["id"]
-    return status_for(job_for(request, event_id), event_id)
+    steps = prepare.states(
+        conn,
+        data_dir(),
+        event_id,
+        worker_running=worker_state(conn)[0],
+        local=request.app.state.local,
+    )
+    return summary(event_id, steps["sync"])
 
 
 def nudges(conn: sqlite3.Connection) -> dict[str, float]:
@@ -120,71 +103,6 @@ def set_nudge(clip_id: str, body: Nudge, conn: Db) -> dict:
         )
     conn.commit()
     return {"clip_id": clip_id, "nudge_ms": body.nudge_ms}
-
-
-@router.post("/events/{hashtag}/run", status_code=202)
-def run(hashtag: str, request: Request, conn: Db) -> dict:
-    event = find_event(conn, hashtag)
-    if find_ffmpeg() is None:
-        raise HTTPException(
-            503, detail={"message": "ffmpeg is not installed, so audio can't be read."}
-        )
-    job = job_for(request, event["id"])
-    if not start_sync(job, event["id"]):
-        raise HTTPException(409, detail={"message": "Sync is already running."})
-    return status_for(job, event["id"])
-
-
-def start_sync(job: Job, event_id: int) -> bool:
-    """Runs sync for the event on its own thread. False if it is already running."""
-    with _lock:
-        if job.running:
-            return False
-        job.running, job.done, job.total, job.error = True, 0, 0, None
-
-    def progress(done: int, total: int) -> None:
-        job.done, job.total = done, total
-
-    root = data_dir()
-
-    def work() -> None:
-        try:
-            run_event_sync(root, event_id, progress)
-        except Exception as e:  # shown to staff, so keep it readable
-            log.exception("sync failed")
-            job.error = str(e) if str(e) else "Sync failed. See the API log."
-        finally:
-            job.running = False
-
-    threading.Thread(target=work, name="sync", daemon=True).start()
-    return True
-
-
-def sync_new_clips(app: FastAPI) -> None:
-    """Syncs, without anybody asking, each event with processed clips the last sync
-    hasn't seen. The worker calls this when it has nothing else to do."""
-    with closing(connect(app.state.db_path)) as conn:
-        rows = conn.execute(
-            """
-            SELECT ct.event_id, c.id, c.status
-            FROM clips c JOIN contributors ct ON ct.id = c.contributor_id
-            WHERE c.status IN ('uploaded', 'compressing')
-               OR (c.audio_key IS NOT NULL
-                   AND c.status IN ('compressed', 'synced', 'unsynced'))
-            """
-        ).fetchall()
-    events: dict[int, list[sqlite3.Row]] = {}
-    for row in rows:
-        events.setdefault(row["event_id"], []).append(row)
-    # A run that failed isn't repeated until the clips waiting for one change.
-    tried = app.state.__dict__.setdefault("sync_tried", {})
-    for event_id, clips in events.items():
-        new = frozenset(c["id"] for c in clips if c["status"] == "compressed")
-        arriving = any(c["status"] in ("uploaded", "compressing") for c in clips)
-        if arriving or len(clips) < 2 or not new or tried.get(event_id) == new:
-            continue
-        if start_sync(job_in(app, event_id), event_id):
-            tried[event_id] = new
 
 
 @router.get("/clips/{clip_id}/preview")

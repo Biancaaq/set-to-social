@@ -33,9 +33,9 @@ SCALE = "scale=w='if(gt(iw,ih),-2,540)':h='if(gt(iw,ih),540,-2)',format=yuv420p"
 
 TIMEOUT_SECONDS = 30 * 60
 
-# ffmpeg runs in its own process group, so a Ctrl+C in the terminal, or the dev server
-# restarting after a code change, doesn't stop it halfway. If the API does stop, the
-# clip is still "compressing" and is done again when it starts.
+# ffmpeg runs in its own process group, so a Ctrl+C in the terminal doesn't stop it
+# halfway and mark the clip as failed. If the worker does stop, the clip is still
+# "compressing" and is done again when it starts.
 DETACHED = (
     {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
     if sys.platform == "win32"
@@ -51,7 +51,7 @@ def find_ffmpeg() -> str | None:
     """SETTOSOCIAL_FFMPEG if it points to a file, else ffmpeg on the PATH.
 
     Called each time it's needed, with the PATH as it is now, so installing ffmpeg
-    while the API runs is enough: no restart.
+    while the worker runs is enough: no restart.
     """
     configured = os.environ.get("SETTOSOCIAL_FFMPEG")
     if configured:

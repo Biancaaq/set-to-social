@@ -1,10 +1,8 @@
 import { useContext, useState } from 'react'
-import { type Dashboard, type Mode, requestVideo, retrySelection } from '../admin/api'
-import AdminReview from '../admin/Review'
-import { navigate } from '../ui/navigation'
+import { cancelReview, type Dashboard, finishSelection, retrySelection } from '../admin/api'
+import AdminReview, { type View } from '../admin/Review'
 import { Pill, PillLink } from '../ui/Pill'
-import { Link } from '../ui/router'
-import { jobPhase, withEvent } from './pipeline'
+import { activeJobs, describeDraft, failedJobs, preparationText, withEvent } from './pipeline'
 import { StaffGate } from './StaffGate'
 import { StaffShell } from './StaffShell'
 import { canEditPipeline, StaffAccessContext } from './staffAccessContext'
@@ -12,20 +10,14 @@ import { usePipeline, type Pipeline } from './usePipeline'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.')
 
-const CHOICES: { mode: Mode; title: string; text: string }[] = [
-  { mode: 'mix', title: 'Swipe', text: 'Go through the best segments one by one. Swipe right to keep one, left to skip it.' },
-  { mode: 'manual', title: 'Pick from a list', text: 'See every option for each slot of the video and choose one.' },
-  { mode: 'auto', title: 'Automatic', text: 'It picks every camera for you. No choosing.' },
-]
-
-/** The Select step: choose the segments of the video, or let it choose. */
+/** The Select step: the drafts, each to change and render. */
 export default function Select() {
   const pipeline = usePipeline()
   const canEdit = canEditPipeline(useContext(StaffAccessContext))
   return (
     <StaffShell
       title="Select & Sync"
-      intro="Choose which shots go in the video: swipe through them, pick from a list, or let it decide."
+      intro="The drafts are prepared on their own. Swipe through their shots or pick from a list, then render."
       pipeline={pipeline}
       step="select"
     >
@@ -34,52 +26,32 @@ export default function Select() {
   )
 }
 
+type Open = { id: number; view: View }
+
+/** The draft the address names, for example after a video was reopened. */
+function openFromUrl(): Open | null {
+  const id = Number(new URLSearchParams(window.location.search).get('draft'))
+  return id ? { id, view: 'manual' } : null
+}
+
 function SelectBody({ data, canEdit, pipeline }: { data: Dashboard; canEdit: boolean; pipeline: Pipeline }) {
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState('')
-  const { job } = data
-  const phase = jobPhase(job)
-  const toVideo = () => navigate(withEvent('/staff/video'))
+  const [open, setOpen] = useState(openFromUrl)
+  const { drafts } = data
+  const status = preparationText(data)
+  const making = activeJobs(data).length
 
-  function start(mode: Mode) {
-    if (phase === 'review' && !window.confirm('Starting a new one drops the segments you are choosing from. Continue?')) return
+  function ask(action: Promise<unknown>) {
     setAsking(true)
     setError('')
-    requestVideo(data.event.hashtag, mode)
-      .then(() => {
+    action
+      .catch((e: unknown) => setError(message(e)))
+      .finally(() => {
+        setAsking(false)
         pipeline.refresh()
-        if (mode === 'auto') toVideo()
       })
-      .catch((e: unknown) => setError(message(e)))
-      .finally(() => setAsking(false))
   }
-
-  function chooseAgain(id: number) {
-    setAsking(true)
-    setError('')
-    retrySelection(id)
-      .then(pipeline.refresh)
-      .catch((e: unknown) => setError(message(e)))
-      .finally(() => setAsking(false))
-  }
-
-  const choices = (
-    <div className="select-choices">
-      {CHOICES.map((choice) => (
-        <div key={choice.mode} className="card select-choice">
-          <h3 className="display display-m">{choice.title}</h3>
-          <p className="muted">{choice.text}</p>
-          <Pill
-            variant={choice.mode === 'auto' ? 'soft' : 'primary'}
-            disabled={asking || data.blocked !== null}
-            onClick={() => start(choice.mode)}
-          >
-            {choice.title}
-          </Pill>
-        </div>
-      ))}
-    </div>
-  )
 
   return (
     <>
@@ -90,18 +62,18 @@ function SelectBody({ data, canEdit, pipeline }: { data: Dashboard; canEdit: boo
       )}
       {!canEdit && <p className="muted">You have read-only access, so you can look but not choose.</p>}
 
-      {phase === 'picking' && (
+      {status && (
         <div className="card step-note">
           <p role="status">
-            <span className="spinner" aria-hidden /> {job?.stage ?? 'Waiting to start'}…
+            {data.preparation.state !== 'failed' && <span className="spinner" aria-hidden />} {status}
           </p>
         </div>
       )}
 
-      {phase === 'rendering' && (
+      {making > 0 && (
         <div className="card step-note">
           <p role="status">
-            <span className="spinner" aria-hidden /> The video is being made: {job?.stage ?? 'waiting to start'}.
+            <span className="spinner" aria-hidden /> {making === 1 ? 'A video is' : `${making} videos are`} being made.
           </p>
           <PillLink to={withEvent('/staff/video')} variant="violet" size="sm">
             Watch the progress
@@ -109,67 +81,68 @@ function SelectBody({ data, canEdit, pipeline }: { data: Dashboard; canEdit: boo
         </div>
       )}
 
-      {phase === 'failed' && job && (
-        <section className="card select-failed" aria-labelledby="failed-title">
-          <h2 id="failed-title" className="display display-m">
-            It didn't work
-          </h2>
+      {failedJobs(data).map((job) => (
+        <section key={job.id} className="card select-failed" aria-label="A video that failed">
+          <h2 className="display display-m">It didn't work</h2>
           <p role="alert">{job.error ?? 'The video could not be made.'}</p>
-          {canEdit && job.can_retry && (
+          {canEdit && (
             <div className="select-row">
-              <Pill disabled={asking} onClick={() => chooseAgain(job.id)}>
-                Choose again
+              {job.can_retry && (
+                <Pill disabled={asking} onClick={() => ask(retrySelection(job.id).then(() => setOpen({ id: job.id, view: 'manual' })))}>
+                  Choose again
+                </Pill>
+              )}
+              <Pill variant="ghost" disabled={asking} onClick={() => ask(cancelReview(job.id))}>
+                Discard
               </Pill>
-              <span className="muted">Your choices were kept.</span>
+              {job.can_retry && <span className="muted">Your choices were kept.</span>}
             </div>
           )}
         </section>
-      )}
+      ))}
 
-      {phase === 'review' && job && (
-        canEdit ? (
-          <>
-            <AdminReview
-              key={job.id}
-              renderId={job.id}
-              initialMode={job.mode}
-              onFinished={() => {
-                pipeline.refresh()
-                toVideo()
-              }}
-              onDiscarded={pipeline.refresh}
-            />
-            <details className="card select-restart">
-              <summary>Start a different way</summary>
-              <p className="muted">Starting a new one drops the segments you are choosing from.</p>
-              {choices}
-            </details>
-          </>
-        ) : (
+      <section aria-labelledby="drafts-title" className="select-section">
+        <h2 id="drafts-title" className="display display-m">
+          Drafts <span className="muted">({drafts.length})</span>
+        </h2>
+        {drafts.length === 0 && !status && (
           <p className="muted" role="status">
-            The segments are ready and waiting for someone with edit access to choose.
+            {data.blocked ?? 'There are no drafts now. New footage brings new ones.'}
           </p>
-        )
-      )}
+        )}
+        <div className="select-choices">
+          {drafts.map((draft, i) => (
+            <div key={draft.id} className="card select-choice">
+              <h3 className="display display-m">Draft {i + 1}</h3>
+              <p className="muted">{describeDraft(draft)}</p>
+              {canEdit && (
+                <div className="select-row">
+                  <Pill size="sm" variant="soft" aria-pressed={open?.id === draft.id && open.view === 'mix'} onClick={() => setOpen({ id: draft.id, view: 'mix' })}>
+                    Swipe
+                  </Pill>
+                  <Pill size="sm" variant="soft" aria-pressed={open?.id === draft.id && open.view === 'manual'} onClick={() => setOpen({ id: draft.id, view: 'manual' })}>
+                    Pick from a list
+                  </Pill>
+                  <Pill size="sm" disabled={asking} onClick={() => ask(finishSelection(draft.id))}>
+                    Render
+                  </Pill>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
 
-      {canEdit && (phase === 'idle' || phase === 'failed') && (
-        <section aria-labelledby="choices-title" className="select-section">
-          <h2 id="choices-title" className="display display-m">
-            {phase === 'failed' ? 'Or start again' : 'How do you want to choose?'}
-          </h2>
-          {data.blocked && (
-            <p className="muted" role="status">
-              {data.blocked}
-            </p>
-          )}
-          {phase === 'idle' && data.video && (
-            <p className="muted">
-              There is a video already. Choosing again makes another one.{' '}
-              <Link to={withEvent('/staff/video')}>See it</Link>
-            </p>
-          )}
-          {choices}
-        </section>
+      {canEdit && open && drafts.some((draft) => draft.id === open.id) && (
+        <AdminReview
+          key={`${open.id}-${open.view}`}
+          renderId={open.id}
+          initialView={open.view}
+          onFinished={() => {
+            setOpen(null)
+            pipeline.refresh()
+          }}
+        />
       )}
     </>
   )

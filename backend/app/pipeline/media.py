@@ -7,6 +7,8 @@ ever adds or subtracts a stream's own start time.
 
 import json
 import subprocess
+import tempfile
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -92,6 +94,63 @@ def run(
             f"{binary} exited with {done.returncode}: " + " | ".join(lines[-12:])
         )
     return done
+
+
+class EncodeError(MediaError):
+    """The encoder failed, not the footage, so another encoder may still work."""
+
+
+def _last_lines(log) -> str:
+    log.seek(0)
+    lines = log.read().decode("utf-8", "replace").splitlines()
+    return " | ".join([x for x in lines if x.strip()][-12:])
+
+
+def _command(cmd: list[str]) -> list[str]:
+    return [executable("ffmpeg"), "-y", "-hide_banner", "-loglevel", "error", *cmd]
+
+
+def decode_frames(cmd: list[str], width: int, height: int) -> Iterator[np.ndarray]:
+    """Frames (BGR, writable) that ffmpeg writes to stdout as rawvideo, one at a time."""
+    size = width * height * 3
+    with tempfile.TemporaryFile() as log:  # a file can't fill up and block like a pipe
+        process = subprocess.Popen(
+            _command(["-nostdin", *cmd]), stdout=subprocess.PIPE, stderr=log
+        )
+        try:
+            while len(data := process.stdout.read(size)) == size:
+                yield np.frombuffer(bytearray(data), np.uint8).reshape(height, width, 3)
+            if process.wait() != 0:
+                raise MediaError(
+                    f"ffmpeg exited with {process.returncode}: {_last_lines(log)}"
+                )
+        finally:  # also when the caller stops early
+            process.kill()
+            process.stdout.close()
+            process.wait()
+
+
+def encode_frames(frames: Iterable[np.ndarray], cmd: list[str]) -> None:
+    """Feed frames to the stdin of an ffmpeg command; raise EncodeError if it fails."""
+    with tempfile.TemporaryFile() as log:
+        process = subprocess.Popen(_command(cmd), stdin=subprocess.PIPE, stderr=log)
+        try:
+            for frame in frames:
+                try:
+                    process.stdin.write(frame.data)
+                except OSError:  # ffmpeg is gone; its exit code and log say why
+                    break
+            try:
+                process.stdin.close()
+            except OSError:
+                pass
+            if process.wait() != 0:
+                raise EncodeError(
+                    f"ffmpeg exited with {process.returncode}: {_last_lines(log)}"
+                )
+        finally:
+            process.kill()
+            process.wait()
 
 
 def probe(path: Path, count_packets: bool = False) -> dict:

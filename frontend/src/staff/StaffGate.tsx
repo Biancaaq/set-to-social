@@ -69,6 +69,11 @@ export function StaffGate({
           {error} Showing the last update.
         </p>
       )}
+      {!data.worker.running && (
+        <p className="gate-stale" role="alert">
+          The background worker isn't running, so new uploads, drafts and videos are waiting.
+        </p>
+      )}
       {children(data)}
     </>
   )

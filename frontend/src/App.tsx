@@ -48,7 +48,7 @@ function LocalOnlyNotice() {
     <main className="page wrap not-found">
       <h1 className="display display-xl">Local preview</h1>
       <p className="lede">This section needs live services and is turned off in local development.</p>
-      <PillLink to="/staff">Open the staff demo</PillLink>
+      <PillLink to="/staff">Open the staff area</PillLink>
     </main>
   )
 }

@@ -21,13 +21,11 @@ const backendAdminRoutes = [
   /^GET \/api\/admin\/(overview|events|access)$/,
   /^POST \/api\/admin\/access$/,
   /^GET \/api\/admin\/events\/(?:%23)?[a-zA-Z0-9_-]+$/,
-  /^POST \/api\/admin\/events\/(?:%23)?[a-zA-Z0-9_-]+\/renders$/,
-  /^GET \/api\/admin\/renders\/[0-9]+\/(review|video)$/,
+  /^GET \/api\/admin\/renders\/[0-9]+\/(review|video|export)$/,
   /^PUT \/api\/admin\/renders\/[0-9]+\/selection$/,
-  /^POST \/api\/admin\/renders\/[0-9]+\/(finish|retry|cancel)$/,
+  /^POST \/api\/admin\/renders\/[0-9]+\/(finish|retry|reopen|cancel|post)$/,
   /^GET \/api\/admin\/clips\/[a-f0-9]{32}\/preview$/,
   /^GET \/api\/admin\/sync\/events\/[a-zA-Z0-9_-]+\/(status|results)$/,
-  /^POST \/api\/admin\/sync\/events\/[a-zA-Z0-9_-]+\/run$/,
   /^(PUT|DELETE) \/api\/admin\/sync\/events\/[a-zA-Z0-9_-]+\/reference$/,
   /^POST \/api\/admin\/sync\/events\/[a-zA-Z0-9_-]+\/groups\/[0-9]+\/export$/,
   /^GET \/api\/admin\/sync\/clips\/[a-f0-9]{32}\/preview$/,
@@ -107,7 +105,7 @@ export default {
       })
       if (result.status >= 300 && result.status < 400) return reject(502)
       const out = new Headers({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' })
-      for (const name of ['Content-Type', 'Content-Range', 'Accept-Ranges', 'Upload-Offset']) {
+      for (const name of ['Content-Type', 'Content-Range', 'Accept-Ranges', 'Upload-Offset', 'Content-Disposition']) {
         if (result.headers.has(name)) out.set(name, result.headers.get(name))
       }
       if (backendAdmin && request.method === 'POST' &&

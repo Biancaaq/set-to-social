@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import * as api from './api'
-import type { Decision, Mode, Review as ReviewData, Segment, Slot } from './api'
+import type { Decision, Review as ReviewData, Segment, Slot, Style } from './api'
 import './Review.css'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.')
@@ -36,15 +36,18 @@ function summarize(slots: Slot[]) {
 
 const list = (numbers: number[]) => numbers.join(', ')
 
+/** manual: every slot in a list. mix: swipe through the segments one by one. */
+export type View = 'manual' | 'mix'
+
 export default function Review({
   renderId,
-  initialMode,
+  initialView,
   onFinished,
   onDiscarded = onFinished,
 }: {
   renderId: number
-  initialMode: Mode
-  /** Called after the video was sent to be made. */
+  initialView: View
+  /** Called after the video was queued. */
   onFinished: () => void
   /** Called after the choice was dropped without making a video. Defaults to onFinished. */
   onDiscarded?: () => void
@@ -57,7 +60,7 @@ export default function Review({
     current.current = next
     setSlots(next)
   }, [])
-  const [mode, setMode] = useState<'manual' | 'mix'>(initialMode === 'mix' ? 'mix' : 'manual')
+  const [mode, setMode] = useState<View>(initialView)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   // Saves go one after the other, so the server sees decisions in the order they were made.
@@ -102,6 +105,20 @@ export default function Review({
     [renderId, load, show],
   )
 
+  /** Shows a new look at once and saves it, after the decisions made before it. */
+  function restyle(changes: Partial<Style>) {
+    if (!data) return
+    const style = { ...data.style, ...changes }
+    setData({ ...data, style })
+    saving.current = saving.current
+      .then(() => api.saveStyle(renderId, style))
+      .then(() => setError(''))
+      .catch((e: unknown) => {
+        setError(`${message(e)} The saved template is shown again.`)
+        load()
+      })
+  }
+
   const undo = useCallback(() => {
     const previous = undoStack.current.pop()
     if (previous) decide(previous, false)
@@ -120,7 +137,7 @@ export default function Review({
   }
 
   function discard() {
-    if (!window.confirm('Drop these segments without making the video?')) return
+    if (!window.confirm('Discard this draft? It comes back only when the footage changes.')) return
     setBusy(true)
     api
       .cancelReview(renderId)
@@ -165,6 +182,8 @@ export default function Review({
 
       {error && <p role="alert">{error}</p>}
 
+      <TemplatePicker data={data} onChange={restyle} />
+
       {mode === 'manual' ? (
         <Manual slots={slots} onDecide={decide} />
       ) : (
@@ -198,7 +217,7 @@ export default function Review({
             onClick={finish}
             disabled={busy || summary.empty.length > 0}
           >
-            Make the video
+            Render
           </button>
           <button type="button" onClick={discard} disabled={busy}>
             Discard
@@ -206,6 +225,50 @@ export default function Review({
         </div>
       </div>
     </section>
+  )
+}
+
+/** The template of the video, with the one that suits this draft marked, and the title. */
+function TemplatePicker({ data, onChange }: { data: ReviewData; onChange: (changes: Partial<Style>) => void }) {
+  const { style, templates, suggestion } = data
+  const chosen = templates.find((t) => t.id === style.template)
+  const suggested = templates.find((t) => t.id === suggestion.template)
+  return (
+    <div className="review-template">
+      <label>
+        <span>Template</span>
+        <select value={style.template} onChange={(e) => onChange({ template: e.target.value })}>
+          {templates.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+              {t.id === suggestion.template && ' (suggested)'}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <span>Title on the video</span>
+        <input
+          type="text"
+          maxLength={60}
+          defaultValue={style.title ?? ''}
+          placeholder="Up to the template"
+          onBlur={(e) => {
+            const title = e.target.value.trim() || null
+            if (title !== style.title) onChange({ title })
+          }}
+        />
+      </label>
+      <p className="review-muted">
+        {chosen?.description}
+        {suggested && suggested.id !== style.template && (
+          <>
+            {' '}
+            <strong>Suggested: {suggested.name}.</strong> {suggestion.reason}
+          </>
+        )}
+      </p>
+    </div>
   )
 }
 
