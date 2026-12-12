@@ -1,15 +1,9 @@
 import { useEffect, useState } from 'react'
 import { FirebaseError } from '@firebase/app'
-import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from '@firebase/auth'
+import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup } from '@firebase/auth'
 import type { User } from '@firebase/auth'
 import { auth } from './firebase'
-import { logout } from './admin/api'
-
-export async function signOutOrganizer() {
-  if (!auth) return
-  await logout()
-  await signOut(auth)
-}
+import { signOutOrganizer } from './admin/api'
 
 function authMessage(error: unknown) {
   if (error instanceof FirebaseError) {

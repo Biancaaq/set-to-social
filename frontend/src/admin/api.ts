@@ -1,3 +1,6 @@
+import { signOut } from '@firebase/auth'
+import { auth } from '../firebase'
+
 export type Clip = {
   id: string
   name: string
@@ -83,7 +86,11 @@ export const startSession = (idToken: string, signal?: AbortSignal) =>
     headers: { Authorization: `Bearer ${idToken}` },
     signal,
   })
-export const logout = () => request('/logout', { method: 'POST' })
+export async function signOutOrganizer() {
+  if (!auth) return
+  try { await request('/logout', { method: 'POST' }) }
+  finally { await signOut(auth) }
+}
 export const getOverview = (signal?: AbortSignal) =>
   request<{ events: LiveEvent[] }>('/overview', { signal })
 export const grantAccess = (email: string, role: InvitedRole) =>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { onIdTokenChanged } from '@firebase/auth'
-import { GoogleSignIn, signOutOrganizer } from '../GoogleSignIn'
+import { GoogleSignIn } from '../GoogleSignIn'
 import { auth } from '../firebase'
 import * as api from './api'
 import type { Clip, Dashboard, EventName, Mode, Video } from './api'
@@ -58,7 +58,7 @@ export default function AdminPage() {
 
   async function endSession() {
     try {
-      await signOutOrganizer()
+      await api.signOutOrganizer()
       setSession(null)
     } catch (e) { setError(message(e)) }
   }
