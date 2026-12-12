@@ -19,7 +19,7 @@ jobs:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
-      WEB_ROOT: ${{ vars.WEB_ROOT || '.' }}
+      WEB_ROOT: ${{ vars.WEB_ROOT || 'frontend' }}
       WEB_OUTPUT: ${{ vars.WEB_OUTPUT || 'dist' }}
       PAGES_ENABLED: ${{ vars.CLOUDFLARE_PAGES_ENABLED }}
     steps:
@@ -53,10 +53,17 @@ jobs:
       - name: Install and build
         if: steps.frontend.outputs.ready == 'true'
         shell: bash
+        env:
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
         working-directory: ${{ env.WEB_ROOT }}
         run: |
           set -euo pipefail
           npm ci
+          if [[ "$GITHUB_REF" == 'refs/heads/main' && "$PAGES_ENABLED" == 'true' ]]; then
+            test -n "$VITE_FIREBASE_API_KEY" && test -n "$VITE_FIREBASE_APP_ID" || { echo "::error::Set the Firebase web app GitHub Actions variables before enabling production."; exit 1; }
+          fi
+          npm run lint
           npm run build
           test -f "$WEB_OUTPUT/index.html" || { echo "::error::The configured output needs index.html."; exit 1; }
       - name: Deploy production
