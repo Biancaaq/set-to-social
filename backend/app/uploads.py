@@ -31,6 +31,7 @@ from starlette.requests import ClientDisconnect
 
 from app import media
 from app.db import get_db, now
+from app.routes.instagram import checked_invite
 from app.storage import LocalStorage
 
 MAX_BYTES = 2 * 1024**3
@@ -41,7 +42,7 @@ EXTENSIONS = {".mp4", ".mov"}
 
 # Changing the wording means changing the version, so each contributor's record says
 # which text they agreed to (spec section 6).
-CONSENT_VERSION = "2026-12-12"
+CONSENT_VERSION = "2026-12-12-upload-2"
 CONSENT_TEXT = (
     "I filmed these videos myself and I am 18 or over. I let the organizer edit "
     "and publish them with credit to me. I keep ownership of my videos."
@@ -151,7 +152,7 @@ def get_event(hashtag: str, conn: Db) -> dict:
 class StartUpload(BaseModel):
     # Random and kept in the browser. It also guards resuming, so it must be unguessable.
     device_id: str = Field(pattern=r"^[A-Za-z0-9-]{16,64}$")
-    # The upload page doesn't ask for these at the moment. The API still takes them.
+    instagram_invite: str | None = Field(default=None, max_length=2048)
     email: EmailStr | None = None
     handle: str | None = Field(default=None, max_length=40)
     handle_platform: Literal["instagram", "tiktok"] | None = None
@@ -169,24 +170,37 @@ def start_upload(hashtag: str, body: StartUpload, conn: Db, request: Request) ->
     if event["status"] != "open":
         raise reject("closed", "Uploads for this event are closed.", 409)
 
-    # The upload page doesn't ask for consent at the moment, so it's optional. When it
-    # isn't given, nothing is recorded: later steps can tell those clips apart.
-    consented = body.consent
-    if consented and body.consent_version != CONSENT_VERSION:
+    if not body.consent:
+        raise reject(
+            "consent", "Confirm that the organizer has permission to use your videos."
+        )
+    if body.consent_version != CONSENT_VERSION:
         raise reject(
             "consent",
             "The consent text has changed. Reload the page and read it again.",
         )
 
     handle = (body.handle or "").strip().lstrip("@") or None
-    platform = body.handle_platform if handle else None
-    if handle and not HANDLE_RE.fullmatch(handle):
+    igsid = None
+    if body.instagram_invite:
+        invite = checked_invite(body.instagram_invite)
+        participant = conn.execute(
+            "SELECT username FROM instagram_participants WHERE igsid = ? AND registered_at IS NOT NULL",
+            (invite.igsid,),
+        ).fetchone()
+        if participant is None:
+            raise reject(
+                "handle", "Confirm your Instagram invitation before uploading."
+            )
+        handle = participant["username"]
+        igsid = invite.igsid
+    if not handle or not HANDLE_RE.fullmatch(handle):
         raise reject(
             "handle",
             "A handle can only have letters, numbers, dots and underscores, up to 30 characters.",
         )
-    if handle and platform is None:
-        raise reject("handle", "Say whether your handle is on Instagram or TikTok.")
+    if body.handle_platform == "tiktok" and igsid is None:
+        raise reject("handle", "Enter your Instagram username.")
 
     ext = PurePath(body.filename).suffix.lower()
     if ext not in EXTENSIONS:
@@ -206,13 +220,14 @@ def start_upload(hashtag: str, body: StartUpload, conn: Db, request: Request) ->
         """
         INSERT INTO contributors
             (event_id, device_id, email, handle, handle_platform,
-             consent_version, consented_at, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             consent_version, consented_at, created_at, instagram_igsid)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (event_id, device_id) DO UPDATE SET
             -- Leaving something out later doesn't erase what was given earlier.
             email = COALESCE(excluded.email, email),
-            handle = COALESCE(excluded.handle, handle),
-            handle_platform = COALESCE(excluded.handle_platform, handle_platform),
+            handle = excluded.handle,
+            handle_platform = excluded.handle_platform,
+            instagram_igsid = excluded.instagram_igsid,
             consent_version = COALESCE(excluded.consent_version, consent_version),
             consented_at = COALESCE(excluded.consented_at, consented_at)
         RETURNING id
@@ -222,10 +237,11 @@ def start_upload(hashtag: str, body: StartUpload, conn: Db, request: Request) ->
             body.device_id,
             body.email,
             handle,
-            platform,
-            CONSENT_VERSION if consented else None,
-            timestamp if consented else None,
+            "instagram",
+            CONSENT_VERSION,
             timestamp,
+            timestamp,
+            igsid,
         ),
     ).fetchone()[0]
 
