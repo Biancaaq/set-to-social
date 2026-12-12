@@ -76,7 +76,7 @@ export default function AdminPage() {
     <main className="admin">
       <header className="admin-header">
         <h1>{internal ? 'Admin dashboard' : 'Live dashboard'}</h1>
-        <span className="admin-muted">{session.can_edit ? 'Owner' : 'Read-only'}</span>
+        <span className="admin-muted">{session.role === 'owner' ? 'Owner' : session.can_edit ? 'Admin' : 'Read-only'}</span>
         {events.length > 1 && (
           <select aria-label="Event" value={hashtag} onChange={(e) => setHashtag(e.target.value)}>
             {events.map((event) => <option key={event.hashtag} value={event.hashtag}>{event.name}</option>)}
