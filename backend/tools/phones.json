@@ -1,0 +1,22 @@
+[
+  {"id": "ana_1", "source": "parade_010", "person": "ana", "offset": 5.213, "distance_m": 12, "drift_ppm": 40},
+  {"id": "bogdan_1", "source": "parade_006", "person": "bogdan", "offset": 12.481, "distance_m": 34, "vfr": true},
+  {"id": "cris_1", "source": "europa_70", "person": "cris", "offset": 16.407, "distance_m": 8, "portrait": true},
+  {"id": "dana_1", "source": "stage_metal", "person": "dana", "offset": 19.05, "portrait": true, "hevc": true, "drift_ppm": -60},
+  {"id": "emil_1", "source": "europa_69", "person": "emil", "offset": 20.333, "vfr": true},
+  {"id": "noa_1", "source": "parade_008", "person": "noa", "offset": 10.02, "hdr": true},
+  {"id": "badsync", "source": "stage_neongods", "person": "filip", "offset": 22.0, "confidence": 0.3, "sync_error": 3.1},
+
+  {"id": "ana_2", "source": "parade_002", "person": "ana", "offset": 108.77, "drift_ppm": 80, "vfr": true},
+  {"id": "emil_2", "source": "europa_65", "person": "emil", "offset": 117.2, "portrait": true},
+  {"id": "cris_2", "source": "europa_77", "person": "cris", "offset": 121.64},
+  {"id": "noa_2", "source": "parade_011", "person": "noa", "offset": 118.9, "hdr": true, "portrait": true},
+  {"id": "gina_1", "source": "club_pulverturm", "person": "gina", "offset": 115.35},
+  {"id": "covered", "source": "parade_008", "person": "horia", "offset": 114.0, "spoil": "colorlevels=romax=0.03:gomax=0.03:bomax=0.03"},
+  {"id": "blurred", "source": "europa_69", "person": "ioana", "offset": 113.0, "spoil": "gblur=sigma=45"},
+  {"id": "shaky", "source": "parade_002", "person": "jon", "offset": 112.0, "spoil": "crop=iw-200:ih-200:100+90*sin(n*1.9):100+90*cos(n*2.7),scale=1920:1080"},
+
+  {"id": "bogdan_2", "source": "parade_008", "person": "bogdan", "offset": 149.5},
+  {"id": "dana_2", "source": "stage_metal", "person": "dana", "offset": 163.0, "portrait": true},
+  {"id": "gina_2", "source": "parade_010", "person": "gina", "offset": 160.2}
+]
