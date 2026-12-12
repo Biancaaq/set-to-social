@@ -172,13 +172,25 @@ def test_webhook_post_rejects_invalid_signature(
 
 
 def test_webhook_post_queues_story_mention_and_sends_signed_link(
+    client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     settings = _make_settings()
+    from contextlib import closing
+
+    from app import db
+
+    with closing(db.connect(client.app.state.db_path)) as conn, conn:
+        conn.execute(
+            "INSERT INTO instagram_reply VALUES (1, ?)",
+            ("Custom automated reply",),
+        )
     fake_client = FakeInstagramClient({"1234567890": "festival_fan"})
 
-    async def fake_processor(events, passed_settings) -> None:  # type: ignore[no-untyped-def]
-        await process_story_mentions(events, passed_settings, client=fake_client)
+    async def fake_processor(events, passed_settings, *, db_path=None) -> None:  # type: ignore[no-untyped-def]
+        await process_story_mentions(
+            events, passed_settings, client=fake_client, db_path=db_path
+        )
 
     monkeypatch.setattr(instagram_routes, "get_instagram_settings", lambda: settings)
     monkeypatch.setattr(instagram_routes, "process_story_mentions", fake_processor)
@@ -202,7 +214,12 @@ def test_webhook_post_queues_story_mention_and_sends_signed_link(
     recipient, text = fake_client.sent_messages[0]
     assert recipient == "1234567890"
     assert "@festival_fan" in text
-    assert "automated reply" in text.lower()
+    assert text.startswith("Custom automated reply")
+    with closing(db.connect(client.app.state.db_path)) as conn:
+        row = conn.execute("SELECT * FROM instagram_participants").fetchone()
+        assert row["username"] == "festival_fan"
+        assert row["last_mention_at"]
+        assert row["registered_at"] is None
     assert "scontent.cdninstagram.com" not in text
 
     url_part = text.split(": ")[-1]
@@ -225,8 +242,10 @@ def test_webhook_post_ignores_non_mention_and_echo_events(
     settings = _make_settings()
     fake_client = FakeInstagramClient({"1234567890": "festival_fan"})
 
-    async def fake_processor(events, passed_settings) -> None:  # type: ignore[no-untyped-def]
-        await process_story_mentions(events, passed_settings, client=fake_client)
+    async def fake_processor(events, passed_settings, *, db_path=None) -> None:  # type: ignore[no-untyped-def]
+        await process_story_mentions(
+            events, passed_settings, client=fake_client, db_path=db_path
+        )
 
     monkeypatch.setattr(instagram_routes, "get_instagram_settings", lambda: settings)
     monkeypatch.setattr(instagram_routes, "process_story_mentions", fake_processor)
@@ -256,8 +275,10 @@ def test_webhook_post_deduplicates_repeated_message_id(
     settings = _make_settings()
     fake_client = FakeInstagramClient({"1234567890": "festival_fan"})
 
-    async def fake_processor(events, passed_settings) -> None:  # type: ignore[no-untyped-def]
-        await process_story_mentions(events, passed_settings, client=fake_client)
+    async def fake_processor(events, passed_settings, *, db_path=None) -> None:  # type: ignore[no-untyped-def]
+        await process_story_mentions(
+            events, passed_settings, client=fake_client, db_path=db_path
+        )
 
     monkeypatch.setattr(instagram_routes, "get_instagram_settings", lambda: settings)
     monkeypatch.setattr(instagram_routes, "process_story_mentions", fake_processor)
@@ -328,3 +349,45 @@ def test_expiry_boundary_and_unicode() -> None:
     for value in (token, "é.sig", "abc.é"):
         with pytest.raises(InvalidInviteTokenError):
             verify_invite_token(value, "secret", now=160)
+
+
+def test_confirm_persists_only_after_explicit_action(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from contextlib import closing
+
+    from app import db
+
+    settings = _make_settings()
+    monkeypatch.setattr(instagram_routes, "get_instagram_settings", lambda: settings)
+    token = create_invite_token("user-1", "storyfan", settings.invite_secret, 3600)
+    body = {"token": token}
+    assert (
+        client.post("/api/instagram/invite/preview", json=body).json()["username"]
+        == "storyfan"
+    )
+    with closing(db.connect(client.app.state.db_path)) as conn:
+        assert (
+            conn.execute("SELECT COUNT(*) FROM instagram_participants").fetchone()[0]
+            == 0
+        )
+        assert (
+            client.post(
+                "/api/instagram/invite/confirm", json={"token": token + "x"}
+            ).status_code
+            == 400
+        )
+        assert client.post("/api/instagram/invite/confirm", json=body).json() == {
+            "username": "storyfan"
+        }
+        first = conn.execute(
+            "SELECT registered_at FROM instagram_participants"
+        ).fetchone()[0]
+        assert first
+        assert (
+            client.post("/api/instagram/invite/confirm", json=body).status_code == 200
+        )
+        assert [
+            row[0]
+            for row in conn.execute("SELECT registered_at FROM instagram_participants")
+        ] == [first]
