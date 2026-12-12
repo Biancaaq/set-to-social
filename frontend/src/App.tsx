@@ -1,70 +1,56 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense } from 'react'
+import Landing from './landing/Landing'
+import { PillLink } from './ui/Pill'
+import { SiteFooter } from './ui/SiteFooter'
+import { SiteHeader } from './ui/SiteHeader'
+import { usePath } from './ui/navigation'
 import UploadPage from './upload/UploadPage'
 
-// The fan upload page is /e/<hashtag>, the link behind each event's QR code.
-const uploadMatch = window.location.pathname.match(/^\/e\/([^/]+)\/?$/)
+const StaffHub = lazy(() => import('./staff/StaffHub'))
+const Footage = lazy(() => import('./staff/Footage'))
+const Review = lazy(() => import('./staff/Review'))
+const Wrapped = lazy(() => import('./wrapped/Wrapped'))
 
-const GoogleSignIn = lazy(() => import('./GoogleSignIn').then((module) => ({ default: module.GoogleSignIn })))
-const googleConfigured = Boolean(
-  import.meta.env.VITE_FIREBASE_API_KEY?.trim() && import.meta.env.VITE_FIREBASE_APP_ID?.trim(),
-)
-
-function App() {
-  if (uploadMatch) return <UploadPage hashtag={decodeURIComponent(uploadMatch[1])} />
-  return <Home />
+function Screen({ path }: { path: string }) {
+  // The fan upload page is /e/<hashtag>, the link behind each event's QR code.
+  const upload = path.match(/^\/e\/([^/]+)\/?$/)
+  if (upload) return <UploadPage hashtag={decodeURIComponent(upload[1])} />
+  if (/^\/staff\/footage\/?$/.test(path)) return <Footage />
+  if (/^\/staff\/review\/?$/.test(path)) return <Review />
+  if (/^\/staff\/?$/.test(path)) return <StaffHub />
+  if (path === '/' || path === '') return <Landing />
+  return <NotFound />
 }
 
-function Home() {
-  const [status, setStatus] = useState('checking...')
-
-  useEffect(() => {
-    let timer: number | undefined
-    let cancelled = false
-
-    // The API usually starts after Vite, so keep trying until it answers.
-    const check = () => {
-      fetch('/api/health')
-        .then((res) => {
-          if (!res.ok) throw new Error(res.statusText)
-          return res.json()
-        })
-        .then((data: { status: string }) => {
-          if (!cancelled) setStatus(data.status)
-        })
-        .catch(() => {
-          if (cancelled) return
-          setStatus('unreachable')
-          timer = window.setTimeout(check, 1000)
-        })
-    }
-    check()
-
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
-    }
-  }, [])
-
+function NotFound() {
   return (
-    <main>
-      <h1>set-to-social</h1>
-      <p>API: {status}</p>
-      <p>
-        <a href="/e/UntoldMainStage">Demo upload page</a>
-      </p>
-      {googleConfigured ? (
-        <Suspense fallback={<p>Loading organizer sign-in…</p>}>
-          <GoogleSignIn />
-        </Suspense>
-      ) : (
-        <section aria-label="Organizer sign-in">
-          <h2>Organizer access</h2>
-          <button type="button" disabled>Continue with Google</button>
-          <p>Google sign-in is not configured in this environment.</p>
-        </section>
-      )}
+    <main className="page wrap not-found">
+      <h1 className="display display-xl">Wrong stage</h1>
+      <p className="lede">There's nothing at this address.</p>
+      <PillLink to="/">Back to the start</PillLink>
     </main>
   )
 }
 
-export default App
+export default function App() {
+  const path = usePath()
+
+  // Wrapped is a full-screen story, without the site around it.
+  if (/^\/w\/[^/]+\/?$/.test(path)) {
+    return (
+      <Suspense fallback={<div className="screen-loading" />}>
+        <Wrapped />
+      </Suspense>
+    )
+  }
+
+  return (
+    <>
+      <SiteHeader />
+      <Suspense fallback={<div className="screen-loading" />}>
+        <Screen path={path} />
+      </Suspense>
+      <SiteFooter />
+    </>
+  )
+}

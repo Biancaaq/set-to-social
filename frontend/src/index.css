@@ -1,15 +1,25 @@
-:root {
-  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
-  color-scheme: light dark;
+/* App-wide bits that aren't part of the design system (see ui/theme.css). */
+
+.screen-loading {
+  min-height: 100vh;
 }
 
-body {
-  margin: 0;
-  padding: 2rem;
+.not-found {
+  display: grid;
+  justify-items: start;
+  gap: 1.5rem;
+  min-height: 70vh;
+  align-content: center;
 }
 
-@media (max-width: 600px) {
-  body {
-    padding: 1rem;
-  }
+/* A banner on screens that run on sample data until their API exists. */
+.demo-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.8rem;
+  border-radius: 999px;
+  border: 1px dashed rgb(255 197 51 / 0.6);
+  color: var(--yellow);
+  font-size: 0.8rem;
 }

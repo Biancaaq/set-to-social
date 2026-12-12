@@ -50,8 +50,9 @@ CREATE TABLE IF NOT EXISTS clips (
 CREATE INDEX IF NOT EXISTS clips_by_contributor ON clips (contributor_id);
 """
 
-# Event setup (a staff screen) isn't built yet, so a fresh database gets one demo event.
-DEMO_EVENT = ("Untold Main Stage", "UntoldMainStage")
+# Event setup (a staff screen) isn't built yet, so the database always has one demo
+# event. It's fictional: the app shouldn't name a real festival.
+DEMO_EVENT = ("DemoFest Main Stage", "DemoFestMainStage")
 
 
 def now() -> str:
@@ -107,7 +108,11 @@ def init(path: Path) -> None:
         for column in ("preview_key", "audio_key"):
             if column not in clip_columns:
                 conn.execute(f"ALTER TABLE clips ADD COLUMN {column} TEXT")
-        if conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == 0:
+        # Seeded by hashtag rather than only into an empty database, so a database
+        # made before the demo event was renamed gets the current one too.
+        if not conn.execute(
+            "SELECT 1 FROM events WHERE hashtag = ?", (DEMO_EVENT[1],)
+        ).fetchone():
             conn.execute(
                 "INSERT INTO events (name, hashtag, created_at) VALUES (?, ?, ?)",
                 (*DEMO_EVENT, now()),
