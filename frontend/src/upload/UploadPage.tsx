@@ -1,4 +1,4 @@
-import { type ChangeEvent, useEffect, useRef, useState } from 'react'
+import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { type EventInfo, NetworkError, getEvent, getPreview, getProgress } from './api'
 import { getDeviceId } from './device'
 import { checkFile, formatBytes, readDuration, uploadFile, type Phase } from './uploader'
@@ -100,9 +100,7 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
   const room = limits.max_clips - active
   const canPick = event.open && room > 0
 
-  const onFiles = async (e: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? [])
-    e.target.value = '' // Lets the same file be picked again, for example to resume.
+  const addFiles = async (files: File[]) => {
     if (!files.length) return
 
     const added: Item[] = files.map((file, i) => ({
@@ -125,6 +123,12 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
       const problem = checkFile(item.file, seconds, limits)
       update(item.id, problem ? { state: 'rejected', message: problem } : { state: 'queued', seconds })
     }
+  }
+
+  const onPick = (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? [])
+    e.target.value = '' // Lets the same file be picked again, for example to resume.
+    void addFiles(files)
   }
 
   const uploading = items.some((i) =>
@@ -152,16 +156,18 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
       )}
 
       <section className="upload-card">
-        <label className={`pill pill-primary pill-lg upload-pick${canPick ? '' : ' is-disabled'}`}>
-          <input
-            type="file"
-            accept="video/mp4,video/quicktime,.mp4,.mov"
-            multiple
-            disabled={!canPick}
-            onChange={onFiles}
-          />
-          {items.length ? 'Add more videos' : 'Choose videos'}
-        </label>
+        <DropZone enabled={canPick} onDrop={addFiles}>
+          <label className={`pill pill-primary pill-lg upload-pick${canPick ? '' : ' is-disabled'}`}>
+            <input
+              type="file"
+              accept="video/mp4,video/quicktime,.mp4,.mov"
+              multiple
+              disabled={!canPick}
+              onChange={onPick}
+            />
+            {items.length ? 'Add more videos' : 'Choose videos'}
+          </label>
+        </DropZone>
         <p className="upload-muted">
           MP4 or MOV, {limits.min_seconds} seconds to {limits.max_seconds / 60} minutes, up to{' '}
           {formatBytes(limits.max_bytes)} each. Up to {limits.max_clips} clips.
@@ -183,6 +189,66 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
         )}
       </section>
     </main>
+  )
+}
+
+/**
+ * A dotted box that takes video files dragged in from the computer. The drop is
+ * caught anywhere in the window: a file that missed the box would be opened by the
+ * browser, which leaves the page and stops any upload in progress.
+ */
+function DropZone({
+  enabled,
+  onDrop,
+  children,
+}: {
+  enabled: boolean
+  onDrop: (files: File[]) => void
+  children: ReactNode
+}) {
+  const [over, setOver] = useState(false)
+
+  useEffect(() => {
+    // Dragged text or links are left to the browser.
+    const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? false
+
+    const onOver = (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault() // Allows the drop here.
+      if (e.dataTransfer) e.dataTransfer.dropEffect = enabled ? 'copy' : 'none'
+      setOver(true)
+    }
+    const onLeave = (e: DragEvent) => {
+      if (!e.relatedTarget) setOver(false) // Left the window, not just one element.
+    }
+    const onFileDrop = (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      setOver(false)
+      if (enabled) onDrop(Array.from(e.dataTransfer?.files ?? []))
+    }
+
+    window.addEventListener('dragenter', onOver)
+    window.addEventListener('dragover', onOver)
+    window.addEventListener('dragleave', onLeave)
+    window.addEventListener('drop', onFileDrop)
+    return () => {
+      window.removeEventListener('dragenter', onOver)
+      window.removeEventListener('dragover', onOver)
+      window.removeEventListener('dragleave', onLeave)
+      window.removeEventListener('drop', onFileDrop)
+    }
+  }, [enabled, onDrop])
+
+  return (
+    <div className={`upload-drop${enabled ? '' : ' is-off'}${over && enabled ? ' is-over' : ''}`}>
+      {enabled && (
+        <p className="upload-drop-hint">
+          {over ? 'Release to add your videos' : 'Drag and drop your videos here'}
+        </p>
+      )}
+      {children}
+    </div>
   )
 }
 

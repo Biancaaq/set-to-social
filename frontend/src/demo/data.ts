@@ -21,8 +21,8 @@ export type ClipStatus =
   | 'withdrawn'
 
 export const EVENT = {
-  name: 'DemoFest Main Stage',
-  hashtag: 'DemoFestMainStage',
+  name: 'Festival Main Stage',
+  hashtag: 'FestivalMainStage',
   date: 'Sat 12 Dec',
   // Timeline length in seconds: the reference audio.
   duration: 30 * 60,
@@ -109,7 +109,7 @@ export type Draft = {
 }
 
 const caption = (song: string, people: string[]) =>
-  `${song} at #DemoFestMainStage. Filmed by ${people.map(handleOf).filter((h) => h !== 'A fan').join(' ')}${people.some((p) => handleOf(p) === 'A fan') ? ' and other fans' : ''}.`
+  `${song} at #FestivalMainStage. Filmed by ${people.map(handleOf).filter((h) => h !== 'A fan').join(' ')}${people.some((p) => handleOf(p) === 'A fan') ? ' and other fans' : ''}.`
 
 export const DRAFTS: Draft[] = [
   {

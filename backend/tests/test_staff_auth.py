@@ -59,7 +59,7 @@ def test_google_visitor_can_only_read_sanitized_live_counts(
     assert "private-clip" not in summary.text and "@ana" not in summary.text
     for route in [
         "/events",
-        "/events/DemoFestMainStage",
+        "/events/FestivalMainStage",
         "/access",
         "/clips/private-clip/preview",
     ]:
@@ -70,7 +70,7 @@ def test_google_visitor_can_only_read_sanitized_live_counts(
         ).status_code
         == 403
     )
-    assert client.post("/api/admin/events/DemoFestMainStage/renders").status_code == 403
+    assert client.post("/api/admin/events/FestivalMainStage/renders").status_code == 403
 
 
 def test_owner_can_grant_or_downgrade_and_only_owner_can_write(
@@ -112,8 +112,8 @@ def test_owner_can_grant_or_downgrade_and_only_owner_can_write(
     client.cookies.clear()
     assert login(client, VISITOR).json()["role"] == "admin"
     admin_cookie = client.cookies.get(staff_auth.COOKIE)
-    assert client.get("/api/admin/events/DemoFestMainStage").status_code == 200
-    assert client.post("/api/admin/events/DemoFestMainStage/renders").status_code == 403
+    assert client.get("/api/admin/events/FestivalMainStage").status_code == 200
+    assert client.post("/api/admin/events/FestivalMainStage/renders").status_code == 403
     assert (
         client.post(
             "/api/admin/access", json={"email": "other@example.org", "role": "admin"}
@@ -130,7 +130,7 @@ def test_owner_can_grant_or_downgrade_and_only_owner_can_write(
     )
     client.cookies.clear()
     client.cookies.set(staff_auth.COOKIE, admin_cookie)
-    assert client.get("/api/admin/events/DemoFestMainStage").status_code == 403
+    assert client.get("/api/admin/events/FestivalMainStage").status_code == 403
     assert client.get("/api/admin/overview").json()["role"] == "user"
 
 

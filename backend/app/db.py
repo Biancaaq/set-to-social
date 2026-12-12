@@ -115,7 +115,7 @@ CREATE INDEX IF NOT EXISTS candidates_by_render ON candidates (render_id, slot);
 
 # Event setup (a staff screen) isn't built yet, so the database always has one demo
 # event. It's fictional: the app shouldn't name a real festival.
-DEMO_EVENT = ("DemoFest Main Stage", "DemoFestMainStage")
+DEMO_EVENT = ("Festival Main Stage", "FestivalMainStage")
 
 
 def now() -> str:
