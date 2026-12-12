@@ -11,7 +11,7 @@ from app.sync import routes
 from app.sync.report import result_path
 
 CLIP_ID = "ab" * 16
-HASHTAG = "UntoldMainStage"  # the demo event every fresh database gets
+HASHTAG = "DemoFestMainStage"  # the demo event every fresh database gets
 
 
 def add_clip(root: Path, preview: bytes | None) -> None:

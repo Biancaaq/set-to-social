@@ -90,8 +90,9 @@ CREATE TABLE IF NOT EXISTS candidates (
 CREATE INDEX IF NOT EXISTS candidates_by_render ON candidates (render_id, slot);
 """
 
-# Event setup (a staff screen) isn't built yet, so a fresh database gets one demo event.
-DEMO_EVENT = ("Untold Main Stage", "UntoldMainStage")
+# Event setup (a staff screen) isn't built yet, so the database always has one demo
+# event. It's fictional: the app shouldn't name a real festival.
+DEMO_EVENT = ("DemoFest Main Stage", "DemoFestMainStage")
 
 
 def now() -> str:
@@ -157,7 +158,11 @@ def init(path: Path) -> None:
             )
         if "plan" not in render_columns:
             conn.execute("ALTER TABLE renders ADD COLUMN plan TEXT")
-        if conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == 0:
+        # Seeded by hashtag rather than only into an empty database, so a database
+        # made before the demo event was renamed gets the current one too.
+        if not conn.execute(
+            "SELECT 1 FROM events WHERE hashtag = ?", (DEMO_EVENT[1],)
+        ).fetchone():
             conn.execute(
                 "INSERT INTO events (name, hashtag, created_at) VALUES (?, ?, ?)",
                 (*DEMO_EVENT, now()),

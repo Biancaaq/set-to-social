@@ -8,6 +8,8 @@
 
   max-width: 64rem;
   margin: 0 auto;
+  /* The site header is fixed over the page. */
+  padding: calc(var(--header-h) + 1rem) 1rem 0;
   display: grid;
   gap: 1.5rem;
 }

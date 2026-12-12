@@ -1,0 +1,270 @@
+.wrapped {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 1rem;
+  padding: 1rem;
+  overflow: hidden;
+}
+
+.wrapped-backdrop {
+  position: fixed !important;
+  inset: 0;
+  filter: blur(40px) brightness(0.45);
+  transform: scale(1.2);
+}
+
+.wrapped-phone {
+  position: relative;
+  width: min(100%, 420px, calc((100svh - 4rem) * 9 / 16));
+  aspect-ratio: 9 / 16;
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  border-radius: 28px;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 40px 120px rgb(0 0 0 / 0.7);
+  transition:
+    background 0.6s var(--ease-out),
+    color 0.6s var(--ease-out);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+}
+
+.wr-bars {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  gap: 4px;
+  padding: 0.8rem 0.8rem 0;
+}
+
+.wr-bars span {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: color-mix(in oklab, var(--ink) 30%, transparent);
+}
+
+.wr-bars i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--ink);
+}
+
+.wr-bars .is-done i {
+  width: 100%;
+}
+
+.wr-bars .is-now i {
+  animation: wr-fill linear forwards;
+}
+
+@keyframes wr-fill {
+  to {
+    width: 100%;
+  }
+}
+
+.wr-head {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.7rem 0.9rem;
+  font-size: 0.85rem;
+}
+
+.wr-head small {
+  display: block;
+  opacity: 0.7;
+}
+
+.wr-avatar {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 800;
+}
+
+.wr-close {
+  margin-left: auto;
+  font-size: 1.8rem;
+  line-height: 1;
+  text-decoration: none;
+  padding: 0 0.3rem;
+}
+
+.wr-card {
+  position: relative;
+  display: grid;
+  align-content: center;
+  gap: 1rem;
+  padding: 1.4rem;
+  cursor: pointer;
+  animation: wr-in 0.55s var(--ease-spring);
+}
+
+@keyframes wr-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+}
+
+.wr-card > * {
+  position: relative;
+}
+
+.wr-kicker {
+  margin: 0;
+  font-weight: 700;
+  font-size: 0.9rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.8;
+}
+
+.wr-numbers {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.wr-numbers p {
+  margin: 0;
+  font-weight: 600;
+  animation: wr-in 0.6s var(--ease-spring) both;
+}
+
+.wr-numbers p:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.wr-numbers p:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+.wr-big {
+  display: block;
+  font-size: clamp(3.4rem, 18vw, 5rem);
+  line-height: 0.85;
+}
+
+.wr-songs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.wr-songs li {
+  font-size: clamp(1.2rem, 6vw, 1.6rem);
+  opacity: 0.3;
+}
+
+.wr-songs li.is-yours {
+  opacity: 1;
+  animation: wr-in 0.6s var(--ease-spring) both;
+}
+
+.wr-songs li.is-yours::after {
+  content: ' ●';
+  color: var(--pink);
+}
+
+.wr-shot {
+  position: absolute !important;
+  inset: -6rem 0 0;
+}
+
+.wr-shot-copy {
+  align-self: end;
+  margin-top: auto;
+  padding-top: 55%;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.wr-chips {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0;
+}
+
+.wr-title {
+  margin: 0;
+  font-size: clamp(1.8rem, 9vw, 2.4rem);
+}
+
+.wr-huge {
+  margin: 0;
+  font-size: clamp(4.5rem, 26vw, 7rem);
+  line-height: 0.8;
+  animation: wr-pop 0.7s 0.1s var(--ease-spring) both;
+}
+
+@keyframes wr-pop {
+  from {
+    transform: scale(0.4) rotate(-8deg);
+    opacity: 0;
+  }
+}
+
+.wr-text {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.wr-mini {
+  width: 42%;
+  aspect-ratio: 9 / 16;
+  border-radius: 14px;
+  transform: rotate(4deg);
+  box-shadow: 0 20px 40px rgb(0 0 0 / 0.35);
+}
+
+.wr-code {
+  margin: 0;
+  padding: 1rem;
+  border-radius: 14px;
+  border: 2px dashed currentColor;
+  font-family: ui-monospace, 'Cascadia Mono', monospace;
+  font-size: clamp(1.1rem, 6vw, 1.5rem);
+  font-weight: 700;
+  text-align: center;
+  letter-spacing: 0.06em;
+}
+
+.wr-foot {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.8rem 0.9rem 1rem;
+}
+
+.wr-foot .demo-note {
+  background: rgb(0 0 0 / 0.55);
+}
+
+.wrapped-hint {
+  position: relative;
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-2);
+}

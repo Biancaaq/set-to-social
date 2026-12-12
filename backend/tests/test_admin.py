@@ -9,7 +9,7 @@ from app.main import app
 from app.pipeline import sync
 from app.worker import Worker
 
-EVENT = "UntoldMainStage"
+EVENT = "DemoFestMainStage"
 DASHBOARD = f"/api/admin/events/{EVENT}"
 
 
