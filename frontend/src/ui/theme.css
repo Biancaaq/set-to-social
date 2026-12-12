@@ -434,3 +434,10 @@ video {
     width: min(100% - 2rem, 1460px);
   }
 }
+
+/* Touch screens: even the small pill is a finger-sized target. */
+@media (pointer: coarse) {
+  .pill-sm {
+    min-height: 2.75rem;
+  }
+}

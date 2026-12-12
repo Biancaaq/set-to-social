@@ -280,3 +280,28 @@
     display: none;
   }
 }
+
+/* Narrow phones: the logo and the actions must fit side by side. */
+@media (max-width: 400px) {
+  .site-header-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 0 0.75rem;
+  }
+
+  .site-logo {
+    font-size: 0.95rem;
+  }
+
+  .site-actions {
+    gap: 0.2rem;
+  }
+}
+
+/* Touch screens: the logo is a link too, so give it a finger-sized target. */
+@media (pointer: coarse) {
+  .site-logo {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+}
