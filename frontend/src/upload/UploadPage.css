@@ -447,3 +447,8 @@
 .staff-library { display: grid; gap: 1rem; }
 .staff-library .my-videos-list { margin: 0; }
 .staff-library .my-videos-list .pill { margin-top: .6rem; }
+
+.upload-submit { padding-bottom: 1.25rem; }
+.upload-submit > .pill { min-height: 3rem; }
+.upload-submit .upload-auth-note ul { margin: .25rem 0 0; padding-inline-start: 1.25rem; }
+.upload-list .upload-item > .pill { margin-top: .5rem; }
