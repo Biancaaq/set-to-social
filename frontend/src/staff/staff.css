@@ -976,3 +976,18 @@
     --who: 6rem;
   }
 }
+
+.instagram-staff form {
+  display: grid;
+  gap: .75rem;
+  justify-items: start;
+  margin-top: 1rem;
+}
+
+.instagram-staff textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 6rem;
+  font: inherit;
+  resize: vertical;
+}

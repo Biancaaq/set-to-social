@@ -14,6 +14,18 @@ CREATE TABLE IF NOT EXISTS staff_blocks (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS instagram_participants (
+    igsid TEXT PRIMARY KEY,
+    username TEXT NOT NULL,
+    last_mention_at TEXT,
+    registered_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS instagram_reply (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    message TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS staff_sessions (
     token_hash TEXT PRIMARY KEY,
     uid        TEXT NOT NULL,
