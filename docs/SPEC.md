@@ -59,7 +59,7 @@ Each event has one hashtag (for example `#DemoFestMainStage`), which is its publ
 - **I-1 [M]** A fan uploads from the phone browser. No app and no password.
 - **I-2 [M]** The fan gives an email (required) and an Instagram or TikTok handle (optional, used for credit).
 - **I-3 [M]** The fan ticks one required consent box before uploading (section 6).
-- **I-4 [M]** Accepted files: MP4 or MOV, 5 seconds to 5 minutes, up to 2 GB each, up to 20 clips per fan per event. A rejected file says which limit it broke.
+- **I-4 [M]** Accepted files: MP4 or MOV, 5 seconds to 5 minutes, up to 2 GB each, with no limit on the number of clips per fan. A rejected file says which limit it broke.
 - **I-5 [M]** Uploads resume after a lost connection instead of restarting, because venue signal is poor.
 - **I-6 [M]** Staff upload through the same flow, with their clips marked as staff footage.
 - **I-7 [M]** Staff upload the reference audio, ideally the soundboard recording. It is recommended, not required.
