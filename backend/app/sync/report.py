@@ -11,7 +11,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from app import db
-from app.sync.audio import load_audio
+from app.sync.audio import SAMPLE_RATE, load_audio
+from app.sync.engine import Reference, SyncResult, sync_clip
 from app.sync.network import Link, NetworkResult, sync_clips
 
 Progress = Callable[[int, int], None]
@@ -19,6 +20,11 @@ Progress = Callable[[int, int], None]
 
 def result_path(root: Path, event_id: int) -> Path:
     return root / "sync" / f"{event_id}.json"
+
+
+def reference_file(root: Path, event_id: int) -> Path:
+    """Where the soundboard recording for an event is kept (spec I-7)."""
+    return root / "reference" / f"{event_id}.audio"
 
 
 def _link(link: Link) -> dict:
@@ -83,6 +89,60 @@ def build_report(clips: list[dict], result: NetworkResult) -> dict:
     }
 
 
+def build_soundboard_report(
+    clips: list[dict], results: dict[str, SyncResult], reference_s: float
+) -> dict:
+    """The result when every clip was matched to the soundboard recording (IV-1).
+
+    The timeline is the recording's own, so offsets are seconds into it. `origin` is
+    where the first clip starts, so the staff screen can begin playing there instead
+    of at the start of a possibly hours-long recording.
+    """
+    placed = [
+        {
+            "id": c["id"],
+            "name": c["name"],
+            "duration": c["duration"],
+            "offset": results[c["id"]].offset_s,
+            "rate": 1.0 + (results[c["id"]].drift_ppm or 0.0) * 1e-6,
+            "confidence": results[c["id"]].confidence,
+        }
+        for c in clips
+        if results[c["id"]].status == "synced"
+    ]
+    groups = []
+    if placed:
+        groups.append(
+            {
+                "id": 0,
+                "reference": None,  # the recording is not one of the clips
+                "origin": min(c["offset"] for c in placed),
+                "duration": max(
+                    c["offset"] + c["duration"] * c["rate"] for c in placed
+                ),
+                "clips": sorted(placed, key=lambda c: c["offset"]),
+            }
+        )
+    return {
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "mode": "soundboard",
+        "reference_seconds": reference_s,
+        "groups": groups,
+        "unsynced": [
+            {
+                "id": c["id"],
+                "name": c["name"],
+                "duration": c["duration"],
+                "reason": results[c["id"]].reason,
+            }
+            for c in clips
+            if results[c["id"]].status != "synced"
+        ],
+        "links": [],
+        "conflicts": [],
+    }
+
+
 def run_event_sync(root: Path, event_id: int, progress: Progress | None = None) -> dict:
     """Sync every usable clip of an event and write the result file."""
     with closing(db.connect(root / "app.db")) as conn:
@@ -99,7 +159,21 @@ def run_event_sync(root: Path, event_id: int, progress: Progress | None = None) 
         for r in rows
     ]
     audio = [(r["id"], load_audio(root / "uploads" / r["audio_key"])) for r in rows]
-    report = build_report(clips, sync_clips(audio, progress=progress))
+
+    recording = reference_file(root, event_id)
+    if recording.is_file():
+        # A soundboard recording makes every clip a simple match against it (IV-1).
+        reference = Reference(load_audio(recording))
+        results: dict[str, SyncResult] = {}
+        for n, (clip_id, samples) in enumerate(audio, start=1):
+            results[clip_id] = sync_clip(reference, samples)
+            if progress:
+                progress(n, len(audio))
+        report = build_soundboard_report(
+            clips, results, reference.samples.size / SAMPLE_RATE
+        )
+    else:
+        report = build_report(clips, sync_clips(audio, progress=progress))
 
     path = result_path(root, event_id)
     path.parent.mkdir(parents=True, exist_ok=True)

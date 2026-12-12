@@ -31,8 +31,14 @@ export type Live = {
 
 export type Videos = Map<string, HTMLVideoElement>
 
+/** The clip to hear at first: the reference clip, or the surest match. */
+export function defaultListener(group: SyncGroup): string {
+  if (group.reference) return group.reference
+  return group.clips.reduce((best, c) => (c.confidence > best.confidence ? c : best)).id
+}
+
 export function newLive(group: SyncGroup, nudges: Record<string, number>): Live {
-  return { t: 0, playing: false, speed: 1, last: 0, follow: false, listening: group.reference, nudges }
+  return { t: 0, playing: false, speed: 1, last: 0, follow: false, listening: defaultListener(group), nudges }
 }
 
 /** Where the timeline puts this clip's own clock right now. */

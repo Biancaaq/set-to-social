@@ -48,6 +48,14 @@ CREATE TABLE IF NOT EXISTS clips (
 );
 
 CREATE INDEX IF NOT EXISTS clips_by_contributor ON clips (contributor_id);
+
+-- Staff's manual correction to where sync placed a clip (spec IV-5). Kept apart from the
+-- sync result so running sync again doesn't lose it. A clip with no row has no nudge.
+CREATE TABLE IF NOT EXISTS clip_nudges (
+    clip_id     TEXT PRIMARY KEY REFERENCES clips(id) ON DELETE CASCADE,
+    nudge_ms    INTEGER NOT NULL CHECK (nudge_ms BETWEEN -200 AND 200),
+    updated_at  TEXT NOT NULL
+);
 """
 
 # Event setup (a staff screen) isn't built yet, so a fresh database gets one demo event.

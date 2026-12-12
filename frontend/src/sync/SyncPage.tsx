@@ -3,13 +3,29 @@ import {
   type SyncGroup,
   type SyncReport,
   type SyncStatus,
+  deleteReference,
+  exportGroup,
   getResults,
   Unreachable,
   getStatus,
   previewUrl,
   runSync,
+  saveNudge,
+  uploadReference,
 } from './api'
-import { MAX_NUDGE, type Live, type Videos, localTime, newLive, pause, play, refresh, seek, step } from './player'
+import {
+  MAX_NUDGE,
+  type Live,
+  type Videos,
+  defaultListener,
+  localTime,
+  newLive,
+  pause,
+  play,
+  refresh,
+  seek,
+  step,
+} from './player'
 import './SyncPage.css'
 
 const formatTime = (s: number) => {
@@ -18,19 +34,15 @@ const formatTime = (s: number) => {
   return `${sign}${Math.floor(a / 60)}:${(a % 60).toFixed(1).padStart(4, '0')}`
 }
 const formatMs = (s: number) => `${s >= 0 ? '+' : ''}${Math.round(s * 1000)} ms`
-const nudgeKey = (clipId: string) => `nudge:${clipId}`
+/** The player's timeline starts where the first clip does, not at the start of a long recording. */
+const fromOrigin = (group: SyncGroup): SyncGroup => ({
+  ...group,
+  duration: group.duration - group.origin,
+  clips: group.clips.map((c) => ({ ...c, offset: c.offset - group.origin })),
+})
 
-function readNudges(group: SyncGroup): Record<string, number> {
-  const nudges: Record<string, number> = {}
-  for (const clip of group.clips) {
-    try {
-      nudges[clip.id] = Number(localStorage.getItem(nudgeKey(clip.id))) || 0
-    } catch {
-      nudges[clip.id] = 0
-    }
-  }
-  return nudges
-}
+const savedNudges = (group: SyncGroup): Record<string, number> =>
+  Object.fromEntries(group.clips.map((clip) => [clip.id, clip.nudge ?? 0]))
 
 export default function SyncPage({ hashtag }: { hashtag: string }) {
   const [report, setReport] = useState<SyncReport | null | undefined>(undefined)
@@ -80,8 +92,29 @@ export default function SyncPage({ hashtag }: { hashtag: string }) {
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Something went wrong.'))
   }
 
+  const addReference = (file: File | undefined) => {
+    if (!file) return
+    setError(null)
+    setUploading(true)
+    uploadReference(hashtag, file)
+      .then(() => setReload((n) => n + 1))
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'The upload failed.'))
+      .finally(() => setUploading(false))
+  }
+  const removeReference = () => {
+    setError(null)
+    deleteReference(hashtag)
+      .then(() => setReload((n) => n + 1))
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Something went wrong.'))
+  }
+
   const running = status?.running ?? false
+  const hasReference = status?.has_reference ?? false
+  const stale = report !== null && report !== undefined && hasReference !== (report.mode === 'soundboard')
   const group = report?.groups[Math.min(selected, (report?.groups.length ?? 1) - 1)]
+  // The same object each render, or the player would restart every time this page updates.
+  const playable = useMemo(() => (group ? fromOrigin(group) : null), [group])
+  const [uploading, setUploading] = useState(false)
 
   return (
     <div className="sv">
@@ -100,6 +133,34 @@ export default function SyncPage({ hashtag }: { hashtag: string }) {
           <span className="sv-dim">computed {report.generated_at.replace('T', ' ').replace('+00:00', ' UTC')}</span>
         )}
       </header>
+
+      <div className="sv-reference">
+        {hasReference ? (
+          <>
+            <span className="sv-pill">Soundboard recording added</span>
+            <button type="button" className="sv-small" onClick={removeReference} disabled={running}>remove</button>
+          </>
+        ) : (
+          <label className="sv-dim">
+            Soundboard recording (recommended, optional){' '}
+            <input
+              type="file"
+              accept="audio/*,video/*,.wav,.flac,.mp3,.m4a,.aac"
+              disabled={uploading || running}
+              onChange={(e) => addReference(e.target.files?.[0])}
+            />
+          </label>
+        )}
+        {uploading && <span className="sv-dim">uploading…</span>}
+        {report && (
+          <span className="sv-dim">
+            {report.mode === 'soundboard'
+              ? 'Clips are matched to the soundboard recording.'
+              : 'No soundboard recording: clips are matched to each other.'}
+          </span>
+        )}
+        {stale && <span className="sv-warn">The recording changed since this sync. Run sync again to use it.</span>}
+      </div>
 
       {error && <p className="sv-error" role="alert">{error}</p>}
       {report === undefined && !error && <p className="sv-dim">Loading…</p>}
@@ -126,8 +187,8 @@ export default function SyncPage({ hashtag }: { hashtag: string }) {
               </button>
             ))}
           </div>
-          {group ? (
-            <GroupPlayer key={`${report.generated_at}-${group.id}`} group={group} />
+          {group && playable ? (
+            <GroupPlayer key={`${report.generated_at}-${group.id}`} group={playable} hashtag={hashtag} />
           ) : (
             <p className="sv-dim">
               No clips could be synced. Sync needs at least two clips that filmed the same moment.
@@ -144,12 +205,15 @@ export default function SyncPage({ hashtag }: { hashtag: string }) {
   )
 }
 
-function GroupPlayer({ group }: { group: SyncGroup }) {
-  const [nudges, setNudges] = useState(() => readNudges(group))
-  const [listening, setListening] = useState(group.reference)
+function GroupPlayer({ group, hashtag }: { group: SyncGroup; hashtag: string }) {
+  const [nudges, setNudges] = useState(() => savedNudges(group))
+  const [listening, setListening] = useState(() => defaultListener(group))
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(1)
   const [time, setTime] = useState(0)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [exported, setExported] = useState<{ event_json: string; command: string } | null>(null)
+  const [exportError, setExportError] = useState<string | null>(null)
 
   const videos = useRef<Videos>(new Map())
   const live = useRef<Live>(newLive(group, nudges))
@@ -194,6 +258,12 @@ function GroupPlayer({ group }: { group: SyncGroup }) {
     }
   }, [group])
 
+  const makeEventFile = () => {
+    setExportError(null)
+    exportGroup(hashtag, group.id)
+      .then(setExported)
+      .catch((e: unknown) => setExportError(e instanceof Error ? e.message : 'The export failed.'))
+  }
   const goTo = (t: number) => {
     seek(group, live.current, videos.current, t)
     setTime(live.current.t)
@@ -219,11 +289,9 @@ function GroupPlayer({ group }: { group: SyncGroup }) {
       const value = Math.max(-MAX_NUDGE, Math.min(MAX_NUDGE, to))
       live.current.nudges = { ...live.current.nudges, [id]: value }
       setNudges(live.current.nudges)
-      try {
-        localStorage.setItem(nudgeKey(id), String(value))
-      } catch {
-        // Private browsing: the nudge still works, it just isn't kept.
-      }
+      saveNudge(id, Math.round(value * 1000))
+        .then(() => setSaveError(null))
+        .catch((e: unknown) => setSaveError(e instanceof Error ? e.message : 'The nudge was not saved.'))
       seek(group, live.current, videos.current, live.current.t)
     },
     [group],
@@ -320,8 +388,20 @@ function GroupPlayer({ group }: { group: SyncGroup }) {
         </div>
         <p className="sv-dim">
           Click a video to listen to it. Sound is matched exactly, but a phone far from the speakers sees the band
-          before it hears it, so nudge a clip if its picture looks early or late. Nudges stay in this browser.
+          before it hears it, so nudge a clip if its picture looks early or late. Nudges are saved with the event and
+          used when the video is made.
         </p>
+        {saveError && <p className="sv-error" role="alert">{saveError}</p>}
+        <div className="sv-export">
+          <button type="button" className="sv-small" onClick={makeEventFile}>Export for editing</button>
+          {exportError && <span className="sv-error">{exportError}</span>}
+          {exported && (
+            <>
+              <span className="sv-dim">Saved {exported.event_json}. To make the video:</span>
+              <code>{exported.command}</code>
+            </>
+          )}
+        </div>
       </div>
     </>
   )
