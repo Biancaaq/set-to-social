@@ -7,6 +7,21 @@ from pathlib import Path
 from fastapi import Request
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS staff_sessions (
+    token_hash TEXT PRIMARY KEY,
+    uid        TEXT NOT NULL,
+    email      TEXT NOT NULL,
+    expires    INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS staff_sessions_by_expiry ON staff_sessions (expires);
+
+CREATE TABLE IF NOT EXISTS staff_grants (
+    email      TEXT PRIMARY KEY COLLATE NOCASE,
+    role       TEXT NOT NULL CHECK (role IN ('user', 'admin')),
+    granted_by TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS events (
     id          INTEGER PRIMARY KEY,
     name        TEXT NOT NULL,

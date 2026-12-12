@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { FirebaseError } from '@firebase/app'
-import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from '@firebase/auth'
+import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup } from '@firebase/auth'
 import type { User } from '@firebase/auth'
 import { auth } from './firebase'
+import { signOutOrganizer } from './admin/api'
 
 function authMessage(error: unknown) {
   if (error instanceof FirebaseError) {
@@ -37,7 +38,7 @@ export function GoogleSignIn() {
     setBusy(true)
     setError('')
     try {
-      if (user) await signOut(auth)
+      if (user) await signOutOrganizer()
       else await signInWithPopup(auth, new GoogleAuthProvider())
     } catch (reason) {
       if (!(reason instanceof FirebaseError) || reason.code !== 'auth/popup-closed-by-user') {

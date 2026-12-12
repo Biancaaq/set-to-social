@@ -66,3 +66,28 @@ test('only signed, current team JWTs can forward organizer invite requests', asy
   assert.equal(headers.get('upload-offset'), null)
   assert.equal(headers.has('Cf-Access-Jwt-Assertion'), false)
 })
+
+test('organizer requests pass through to FastAPI without Cloudflare deciding the viewer role', async t => {
+  const organizer = '__Secure-ssc_staff=' + 'a'.repeat(43)
+  const mock = t.mock.method(globalThis, 'fetch', (url, opts) => {
+    if (new URL(url).pathname.endsWith('/session')) {
+      assert.equal(opts.headers.get('authorization'), 'Bearer mock-firebase-token')
+      assert.equal(opts.headers.get('cookie'), organizer)
+      return new Response('{"role":"viewer"}', { headers: {
+        'Set-Cookie': organizer + '; Path=/api/admin; HttpOnly; Secure; SameSite=strict',
+      } })
+    }
+    assert.equal(opts.headers.get('authorization'), null)
+    assert.equal(opts.headers.get('cookie'), organizer)
+    return new Response('', { status: 403 })
+  })
+  const headers = { Cookie: 'unrelated=value; ' + organizer, Origin: site }
+  const session = await call('/api/admin/session', {
+    method: 'POST', headers: { ...headers, Authorization: 'Bearer mock-firebase-token' },
+  })
+  assert.equal(session.status, 200)
+  assert.ok(session.headers.get('Set-Cookie')?.startsWith(organizer))
+  assert.equal((await call('/api/admin/access', { method: 'POST', headers })).status, 403)
+  assert.equal((await call('/api/admin/login', { method: 'POST', headers })).status, 404)
+  assert.equal(mock.mock.callCount(), 2)
+})
