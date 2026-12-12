@@ -12,6 +12,20 @@ const visitorUploadRoutes = [
 ]
 const teamRoutes = [/^GET \/api\/instagram\/invite$/]
 
+// Only transport admin requests. FastAPI checks the session and role on every call.
+const backendAdminRoutes = [
+  /^POST \/api\/admin\/(session|logout)$/,
+  /^GET \/api\/admin\/(overview|events|access)$/,
+  /^POST \/api\/admin\/access$/,
+  /^GET \/api\/admin\/events\/(?:%23)?[a-zA-Z0-9_-]+$/,
+  /^POST \/api\/admin\/events\/(?:%23)?[a-zA-Z0-9_-]+\/renders$/,
+  /^GET \/api\/admin\/renders\/[0-9]+\/(review|video)$/,
+  /^PUT \/api\/admin\/renders\/[0-9]+\/selection$/,
+  /^POST \/api\/admin\/renders\/[0-9]+\/(finish|retry|cancel)$/,
+  /^GET \/api\/admin\/clips\/[a-f0-9]{32}\/preview$/,
+]
+const organizerCookie = '__Secure-ssc_staff'
+
 const bytes = value => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))
 const decode = value => JSON.parse(new TextDecoder().decode(bytes(value)))
 
@@ -47,10 +61,11 @@ export default {
     if (path !== '/api' && !path.startsWith('/api/')) return env.ASSETS.fetch(request)
     if (url.origin !== 'https://set-to-social.thrivesolution.ro') return reject(404)
     const route = request.method + ' ' + path
+    const backendAdmin = backendAdminRoutes.some(pattern => pattern.test(route))
     if (!publicRoutes.has(route)) {
       const visitorUpload = visitorUploadRoutes.some(pattern => pattern.test(route))
-      if (!visitorUpload && !teamRoutes.some(pattern => pattern.test(route))) return reject(404)
-      if (!visitorUpload && !await isTeam(request, env)) return reject(403)
+      if (!visitorUpload && !backendAdmin && !teamRoutes.some(pattern => pattern.test(route))) return reject(404)
+      if (!visitorUpload && !backendAdmin && !await isTeam(request, env)) return reject(403)
       if (request.headers.has('Origin') && request.headers.get('Origin') !== url.origin) return reject(403)
     }
     if (!env.ORIGIN_CLIENT_ID || !env.ORIGIN_CLIENT_SECRET ||
@@ -62,6 +77,12 @@ export default {
     for (const name of ['Content-Type', 'Upload-Offset', 'Authorization', 'Range', 'X-Hub-Signature-256']) {
       if (request.headers.has(name)) headers.set(name, request.headers.get(name))
     }
+    if (backendAdmin) {
+      const cookie = (request.headers.get('Cookie') || '').split(';')
+        .map(part => part.trim()).find(part => /^__Secure-ssc_staff=[a-zA-Z0-9_-]{43}$/.test(part))
+      if (cookie) headers.set('Cookie', cookie)
+      if (request.headers.has('Origin')) headers.set('Origin', request.headers.get('Origin'))
+    }
     try {
       const result = await fetch(env.API_ORIGIN + path + url.search, {
         method: request.method, headers, body: request.body, redirect: 'manual', cache: 'no-store',
@@ -70,6 +91,11 @@ export default {
       const out = new Headers({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' })
       for (const name of ['Content-Type', 'Content-Range', 'Accept-Ranges', 'Upload-Offset']) {
         if (result.headers.has(name)) out.set(name, result.headers.get(name))
+      }
+      if (backendAdmin && request.method === 'POST' &&
+          (path === '/api/admin/session' || path === '/api/admin/logout')) {
+        const cookie = result.headers.get('Set-Cookie')
+        if (cookie?.startsWith(organizerCookie + '=')) out.set('Set-Cookie', cookie)
       }
       return new Response(result.body, { status: result.status, headers: out })
     } catch {

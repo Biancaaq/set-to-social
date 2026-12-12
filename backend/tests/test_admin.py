@@ -54,23 +54,6 @@ def request_video(staff: TestClient, monkeypatch: pytest.MonkeyPatch):
         return staff.post(f"{DASHBOARD}/renders")
 
 
-def test_open_without_a_key(client: TestClient) -> None:
-    assert app.state.admin_key is None
-    assert client.get(DASHBOARD).status_code == 200
-
-
-def test_needs_the_key(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(app.state, "admin_key", "secret")
-    add_clip(client, "c1", 1)
-    for path in ("/api/admin/events", DASHBOARD, "/api/admin/clips/c1/preview"):
-        assert client.get(path).status_code == 401
-    assert client.post(f"{DASHBOARD}/renders").status_code == 401
-    assert client.get("/api/admin/renders/1/video").status_code == 401
-    assert client.post("/api/admin/login", json={"key": "wrong"}).status_code == 401
-    client.cookies.set("admin", "forged")
-    assert client.get(DASHBOARD).status_code == 401
-
-
 def test_logout(staff: TestClient) -> None:
     assert staff.get(DASHBOARD).status_code == 200
     staff.post("/api/admin/logout")

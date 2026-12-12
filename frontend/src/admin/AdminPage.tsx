@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { onIdTokenChanged } from '@firebase/auth'
+import { GoogleSignIn, signOutOrganizer } from '../GoogleSignIn'
+import { auth } from '../firebase'
 import * as api from './api'
 import type { Clip, Dashboard, EventName, Mode, Video } from './api'
 import Review from './Review'
@@ -8,114 +11,169 @@ import './AdminPage.css'
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.')
 
 export default function AdminPage() {
-  const [events, setEvents] = useState<EventName[] | null>(null)
+  const [session, setSession] = useState<api.StaffSession | null>(null)
+  const [events, setEvents] = useState<EventName[]>([])
   const [hashtag, setHashtag] = useState('')
-  const [signedOut, setSignedOut] = useState(false)
-  // Sign-in is off unless the server has a key: only then is there something to sign out of.
-  const [signInUsed, setSignInUsed] = useState(false)
+  const [ready, setReady] = useState(!auth)
   const [error, setError] = useState('')
+  const [revision, retry] = useState(0)
+
+  useEffect(() => {
+    if (!auth) return
+    let pending: AbortController | undefined
+    const unsub = onIdTokenChanged(auth, (account) => {
+      pending?.abort()
+      if (!account) {
+        setSession(null)
+        setReady(true)
+        setError('')
+        return
+      }
+      const check = new AbortController()
+      pending = check
+      void account.getIdToken().then((token) => api.startSession(token, check.signal)).then(async (staff) => {
+        if (check.signal.aborted) return
+        const found = staff.role === 'owner' || staff.role === 'admin' ? await api.getEvents(check.signal) : []
+        if (check.signal.aborted) return
+        setSession(staff)
+        setEvents(found)
+        setHashtag((previous) => found.some((candidate) => previous === candidate.hashtag)
+          ? previous : found[0]?.hashtag ?? '')
+        setError('')
+        setReady(true)
+      }).catch((e: unknown) => {
+        if (check.signal.aborted) return
+        setSession(null)
+        setReady(true)
+        setError(message(e))
+      })
+    })
+    return () => { pending?.abort(); unsub() }
+  }, [revision])
 
   const showSignIn = useCallback(() => {
-    setSignedOut(true)
-    setSignInUsed(true)
+    setSession(null)
+    retry((v) => v + 1)
   }, [])
 
-  const load = useCallback(() => {
-    api
-      .getEvents()
-      .then((found) => {
-        setEvents(found)
-        setHashtag(found[0]?.hashtag ?? '')
-        setSignedOut(false)
-        setError('')
-      })
-      .catch((e: unknown) => {
-        if (e instanceof api.AdminError && e.status === 401) showSignIn()
-        else setError(message(e))
-      })
-  }, [showSignIn])
+  async function endSession() {
+    try {
+      await signOutOrganizer()
+      setSession(null)
+    } catch (e) { setError(message(e)) }
+  }
 
-  useEffect(load, [load])
+  if (!session) return (
+    <main className="admin admin-signin">
+      <h1>Live dashboard</h1>
+      {ready ? <GoogleSignIn /> : <p>Checking your account…</p>}
+      {error && <p role="alert">{error} <button type="button" onClick={showSignIn}>Try again</button></p>}
+    </main>
+  )
 
-  if (signedOut) return <SignIn onSignedIn={load} />
-
+  const internal = session.role === 'owner' || session.role === 'admin'
   return (
     <main className="admin">
       <header className="admin-header">
-        <h1>Admin dashboard</h1>
-        {events && events.length > 1 && (
+        <h1>{internal ? 'Admin dashboard' : 'Live dashboard'}</h1>
+        <span className="admin-muted">{session.can_edit ? 'Owner' : 'Read-only'}</span>
+        {events.length > 1 && (
           <select aria-label="Event" value={hashtag} onChange={(e) => setHashtag(e.target.value)}>
-            {events.map((event) => (
-              <option key={event.hashtag} value={event.hashtag}>
-                {event.name}
-              </option>
-            ))}
+            {events.map((event) => <option key={event.hashtag} value={event.hashtag}>{event.name}</option>)}
           </select>
         )}
-        {signInUsed && (
-          <button
-            type="button"
-            onClick={() => {
-              void api.logout().then(() => {
-                setEvents(null)
-                setSignedOut(true)
-              })
-            }}
-          >
-            Sign out
-          </button>
-        )}
+        <button type="button" onClick={() => void endSession()}>Sign out</button>
       </header>
-      {error && (
-        <p role="alert">
-          {error}{' '}
-          <button type="button" onClick={load}>
-            Try again
-          </button>
-        </p>
-      )}
-      {hashtag ? (
-        <EventDashboard key={hashtag} hashtag={hashtag} onSignedOut={showSignIn} />
-      ) : (
-        !error && <p>{events ? 'There are no events yet.' : 'Loading…'}</p>
-      )}
+      {error && <p role="alert">{error}</p>}
+      {session.can_manage_access && <AccessManager />}
+      {internal ? (
+        hashtag
+          ? <EventDashboard key={hashtag} hashtag={hashtag} onSignedOut={showSignIn} canEdit={session.can_edit} />
+          : <p>There are no events yet.</p>
+      ) : <LiveOverview onSignedOut={showSignIn} />}
     </main>
   )
 }
 
-function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
-  const [key, setKey] = useState('')
+function LiveOverview({ onSignedOut }: { onSignedOut: () => void }) {
+  const [events, setEvents] = useState<api.LiveEvent[] | null>(null)
   const [error, setError] = useState('')
-
-  function submit(e: FormEvent) {
-    e.preventDefault()
-    api
-      .login(key)
-      .then(onSignedIn)
-      .catch((reason: unknown) => setError(message(reason)))
-  }
-
+  useEffect(() => {
+    const controller = new AbortController()
+    let timer: number | undefined
+    const refresh = () => {
+      void api.getOverview(controller.signal).then(({ events: current }) => {
+        if (!controller.signal.aborted) { setEvents(current); setError('') }
+      }).catch((e: unknown) => {
+        if (controller.signal.aborted) return
+        if (e instanceof api.AdminError && e.status === 401) onSignedOut()
+        else setError(message(e))
+      }).finally(() => {
+        if (!controller.signal.aborted) timer = window.setTimeout(refresh, 10000)
+      })
+    }
+    refresh()
+    return () => { controller.abort(); window.clearTimeout(timer) }
+  }, [onSignedOut])
   return (
-    <main className="admin admin-signin">
-      <h1>Admin dashboard</h1>
-      <form className="admin-card" onSubmit={submit}>
-        <label>
-          Admin key
-          <input type="password" value={key} onChange={(e) => setKey(e.target.value)} required />
-        </label>
-        <p className="admin-muted">
-          The value of <code>SETTOSOCIAL_ADMIN_KEY</code> on the server.
-        </p>
-        <button type="submit" className="admin-primary">
-          Sign in
-        </button>
-        {error && <p role="alert">{error}</p>}
-      </form>
-    </main>
+    <section className="admin-card">
+      <h2>Live event activity</h2>
+      <p className="admin-muted">Read-only. Footage and contributor details are not public.</p>
+      {error && <p role="alert">{error}</p>}
+      {events === null && !error && <p>Loading…</p>}
+      {events?.length === 0 && <p>No events are open right now.</p>}
+      {events?.map((event) => (
+        <article key={event.hashtag}>
+          <h3>{event.name}</h3>
+          <p>Clips received: {event.received} · Finished edits: {event.ready}</p>
+        </article>
+      ))}
+    </section>
   )
 }
 
-function EventDashboard({ hashtag, onSignedOut }: { hashtag: string; onSignedOut: () => void }) {
+function AccessManager() {
+  const [open, setOpen] = useState(false)
+  const [email, setEmail] = useState('')
+  const [role, setRole] = useState<api.InvitedRole>('user')
+  const [pending, setPending] = useState(false)
+  const [result, setResult] = useState('')
+  const [error, setError] = useState('')
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    if (pending) return
+    setPending(true)
+    setResult('')
+    setError('')
+    try {
+      const updated = await api.grantAccess(email, role)
+      setResult(`Saved ${updated.role} access for ${updated.email}. No email was sent.`)
+      setEmail('')
+      setRole('user')
+    } catch (reason) { setError(message(reason)) }
+    finally { setPending(false) }
+  }
+  return (
+    <section className="admin-card">
+      <h2>Manage access</h2>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>
+        {open ? 'Close access form' : 'Add person'}
+      </button>
+      {open && <form onSubmit={save}>
+        <label>Google email <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+        <label>Role <select value={role} onChange={(e) => setRole(e.target.value === 'admin' ? 'admin' : 'user')}>
+          <option value="user">User · live read-only</option>
+          <option value="admin">Admin · staff footage read-only</option>
+        </select></label>
+        <button type="submit" className="admin-primary" disabled={pending}>Save access</button>
+      </form>}
+      {result && <p role="status">{result}</p>}
+      {error && <p role="alert">{error}</p>}
+    </section>
+  )
+}
+
+function EventDashboard({ hashtag, onSignedOut, canEdit }: { hashtag: string; onSignedOut: () => void; canEdit: boolean }) {
   const [data, setData] = useState<Dashboard | null>(null)
   const [error, setError] = useState('')
   const [asking, setAsking] = useState(false)
@@ -202,7 +260,7 @@ function EventDashboard({ hashtag, onSignedOut }: { hashtag: string; onSignedOut
           </p>
         )}
         {data.job?.status === 'failed' && <p role="alert">{data.job.error}</p>}
-        {data.job?.status === 'failed' && data.job.can_retry && (
+        {canEdit && data.job?.status === 'failed' && data.job.can_retry && (
           <p>
             <button type="button" onClick={() => reopen(data.job!.id)} disabled={asking}>
               Choose again
@@ -211,6 +269,7 @@ function EventDashboard({ hashtag, onSignedOut }: { hashtag: string; onSignedOut
           </p>
         )}
 
+        {canEdit && <>
         <div className="admin-actions">
           <button
             type="button"
@@ -233,9 +292,10 @@ function EventDashboard({ hashtag, onSignedOut }: { hashtag: string; onSignedOut
           and you choose which ones go in, from a list or by swiping through them.
           {data.job?.status === 'review' && ' Starting a new clip drops the segments you are choosing from.'}
         </p>
+        </>}
       </section>
 
-      {data.job?.status === 'review' && (
+      {canEdit && data.job?.status === 'review' && (
         <Review
           key={data.job.id}
           renderId={data.job.id}

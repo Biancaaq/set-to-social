@@ -1,83 +1,23 @@
-"""The staff dashboard's API: every clip of an event, and the video made from them.
+"""Internal staff media and rendering API."""
 
-Sign-in is off unless SETTOSOCIAL_ADMIN_KEY is set. Then staff sign in with that one
-shared key (spec section 10), which sets a cookie, because <video> elements can't send
-a token header.
-"""
-
-import hashlib
-import hmac
 import json
-import os
 import sqlite3
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from app import edit
 from app.db import get_db, now
 from app.pipeline import sync
+from app.staff_auth import require_internal_staff
 
-COOKIE = "admin"
-COOKIE_SECONDS = 12 * 60 * 60
-# Fewer cameras than this can't make a video (spec V-2).
+# Fewer cameras than this cannot make a video.
 MIN_CAMERAS = 2
 
-
-def load_key() -> str | None:
-    """SETTOSOCIAL_ADMIN_KEY, or None: then the dashboard is open to anyone who can
-    reach the server."""
-    return os.environ.get("SETTOSOCIAL_ADMIN_KEY", "").strip() or None
-
-
-def session_value(key: str) -> str:
-    return hashlib.sha256(key.encode()).hexdigest()
-
-
-def require_staff(
-    request: Request, admin: Annotated[str | None, Cookie()] = None
-) -> None:
-    if request.app.state.admin_key is None:
-        return
-    expected = session_value(request.app.state.admin_key)
-    if not admin or not hmac.compare_digest(admin.encode(), expected.encode()):
-        raise HTTPException(401, detail={"message": "Sign in to see the dashboard."})
-
-
 Db = Annotated[sqlite3.Connection, Depends(get_db)]
-public = APIRouter(prefix="/api/admin")
-router = APIRouter(prefix="/api/admin", dependencies=[Depends(require_staff)])
-
-
-class Login(BaseModel):
-    key: str
-
-
-@public.post("/login")
-def login(body: Login, request: Request, response: Response) -> dict:
-    key = request.app.state.admin_key
-    if key is None:
-        return {"ok": True}
-    if not hmac.compare_digest(body.key.strip().encode(), key.encode()):
-        raise HTTPException(401, detail={"message": "That key isn't right."})
-    response.set_cookie(
-        COOKIE,
-        session_value(key),
-        max_age=COOKIE_SECONDS,
-        path="/api/admin",
-        httponly=True,
-        samesite="strict",
-        secure=request.url.scheme == "https",
-    )
-    return {"ok": True}
-
-
-@public.post("/logout")
-def logout(response: Response) -> dict:
-    response.delete_cookie(COOKIE, path="/api/admin")
-    return {"ok": True}
+router = APIRouter(prefix="/api/admin", dependencies=[Depends(require_internal_staff)])
 
 
 def find_event(conn: sqlite3.Connection, hashtag: str) -> sqlite3.Row:

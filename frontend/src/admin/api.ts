@@ -63,21 +63,32 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   } catch {
     throw new AdminError(0, "Can't reach the server.")
   }
-  const body = (await res.json().catch(() => null)) as { detail?: { message?: string } } | null
-  if (!res.ok) throw new AdminError(res.status, body?.detail?.message ?? `Something went wrong (${res.status}).`)
+  const body = (await res.json().catch(() => null)) as { detail?: string | { message?: string } } | null
+  if (!res.ok) throw new AdminError(res.status, (typeof body?.detail === 'string' ? body.detail : body?.detail?.message) ?? `Something went wrong (${res.status}).`)
   return body as T
 }
 
-export const login = (key: string) =>
-  request('/login', {
+export type InvitedRole = 'user' | 'admin'
+export type StaffSession = {
+  email: string
+  role: 'viewer' | InvitedRole | 'owner'
+  can_edit: boolean
+  can_manage_access: boolean
+}
+export type LiveEvent = { name: string; hashtag: string; received: number; ready: number }
+
+export const startSession = (idToken: string, signal?: AbortSignal) =>
+  request<StaffSession>('/session', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ key }),
+    headers: { Authorization: `Bearer ${idToken}` },
+    signal,
   })
-
 export const logout = () => request('/logout', { method: 'POST' })
-
-export const getEvents = () => request<EventName[]>('/events')
+export const getOverview = (signal?: AbortSignal) =>
+  request<{ events: LiveEvent[] }>('/overview', { signal })
+export const grantAccess = (email: string, role: InvitedRole) =>
+  request<{ email: string; role: InvitedRole }>('/access', json('POST', { email, role }))
+export const getEvents = (signal?: AbortSignal) => request<EventName[]>('/events', { signal })
 
 export const getDashboard = (hashtag: string) =>
   request<Dashboard>(`/events/${encodeURIComponent(hashtag)}`)
