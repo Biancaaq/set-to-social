@@ -1,0 +1,24 @@
+# Dependencies and builds
+node_modules/
+.venv/
+dist/
+
+# Caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Secrets and local overrides
+.env
+.env.*
+!.env.example
+*.local
+
+# Logs, editors, OS
+*.log
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
