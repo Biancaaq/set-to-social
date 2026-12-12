@@ -7,12 +7,17 @@ export type SyncClip = {
   /** Timeline seconds per clip second: recorder clock drift. */
   rate: number
   confidence: number
+  /** Staff's correction in seconds, saved on the server. */
+  nudge: number
 }
 
 export type SyncGroup = {
   id: number
-  /** The clip whose sound is the timeline's reference. */
-  reference: string
+  /** The clip whose sound is the reference, or null when the soundboard recording is. */
+  reference: string | null
+  /** Seconds on the reference's timeline where the first clip starts. */
+  origin: number
+  /** Seconds on the reference's timeline where the last clip ends. */
   duration: number
   clips: SyncClip[]
 }
@@ -27,6 +32,8 @@ export type SyncLink = {
 
 export type SyncReport = {
   generated_at: string
+  /** What the clips were matched to. */
+  mode: 'clips' | 'soundboard'
   groups: SyncGroup[]
   unsynced: { id: string; name: string; duration: number; reason: string | null }[]
   links: SyncLink[]
@@ -38,6 +45,8 @@ export type SyncStatus = {
   done: number
   total: number
   error: string | null
+  /** A soundboard recording is stored, so the next sync matches clips to it. */
+  has_reference: boolean
 }
 
 const base = (hashtag: string) => `/api/sync/events/${encodeURIComponent(hashtag)}`
@@ -83,4 +92,31 @@ export async function runSync(hashtag: string): Promise<SyncStatus> {
   const res = await send(`${base(hashtag)}/run`, { method: 'POST' })
   if (!res.ok) throw await failure(res)
   return (await res.json()) as SyncStatus
+}
+
+/** Saves staff's correction for a clip, in whole milliseconds, up to 200 either way. */
+export async function saveNudge(clipId: string, ms: number): Promise<void> {
+  const res = await send(`/api/sync/clips/${clipId}/nudge`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ nudge_ms: ms }),
+  })
+  if (!res.ok) throw await failure(res)
+}
+
+export async function uploadReference(hashtag: string, file: File): Promise<void> {
+  const res = await send(`${base(hashtag)}/reference`, { method: 'PUT', body: file })
+  if (!res.ok) throw await failure(res)
+}
+
+export async function deleteReference(hashtag: string): Promise<void> {
+  const res = await send(`${base(hashtag)}/reference`, { method: 'DELETE' })
+  if (!res.ok) throw await failure(res)
+}
+
+/** Writes event.json for the edit pipeline and returns how to run it. */
+export async function exportGroup(hashtag: string, groupId: number): Promise<{ event_json: string; command: string }> {
+  const res = await send(`${base(hashtag)}/groups/${groupId}/export`, { method: 'POST' })
+  if (!res.ok) throw await failure(res)
+  return (await res.json()) as { event_json: string; command: string }
 }
