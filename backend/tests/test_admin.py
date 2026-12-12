@@ -83,13 +83,12 @@ def test_lists_clips(staff: TestClient) -> None:
     data = staff.get(DASHBOARD).json()
     assert {c["from"] for c in data["clips"]} == {"@ana", "Fan 2"}
     assert data["video"] is None
-    assert data["sync_available"] is False
+    assert data["sync_available"] is True
     assert staff.get("/api/admin/clips/c1/preview").content == b"small copy"
     assert staff.get("/api/admin/clips/nope/preview").status_code == 404
 
 
 def test_one_person_is_not_enough_once_synced(staff: TestClient, monkeypatch) -> None:
-    monkeypatch.setattr(sync, "AVAILABLE", True)
     add_clip(staff, "c1", 1)
     add_clip(staff, "c2", 1)
     res = request_video(staff, monkeypatch)
@@ -100,6 +99,7 @@ def test_one_person_is_not_enough_once_synced(staff: TestClient, monkeypatch) ->
 def test_one_persons_clips_are_enough_without_sync(
     staff: TestClient, monkeypatch
 ) -> None:
+    monkeypatch.setattr(sync, "AVAILABLE", False)
     add_clip(staff, "c1", 1)
     assert request_video(staff, monkeypatch).status_code == 409
     add_clip(staff, "c2", 1)

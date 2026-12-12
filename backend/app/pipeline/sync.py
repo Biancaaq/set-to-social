@@ -1,15 +1,21 @@
 """Where each clip sits on the music's timeline (spec IV).
 
-Audio sync isn't built yet. Until it is, every clip is placed at the start of the
-music, so the videos come out with the right cuts but angles that don't line up in
-time. Replace `sync_clips` with real audio matching and set AVAILABLE to True: nothing
-else needs to change.
+The audio matching itself lives in `app.sync`; this is the pipeline's view of it. The
+reference is the sound of one clip (there's no soundboard upload in the app yet), and
+every clip is matched against it. A clip that can't be placed with confidence gets
+confidence 0, so the planner leaves it out instead of putting it in the wrong place.
 """
 
+import logging
 from pathlib import Path
 from typing import NamedTuple
 
-AVAILABLE = False
+from app.sync import Reference, load_audio, sync_clip
+from app.sync.audio import AudioDecodeError
+
+AVAILABLE = True
+
+log = logging.getLogger(__name__)
 
 
 class Placement(NamedTuple):
@@ -18,6 +24,29 @@ class Placement(NamedTuple):
     confidence: float = 1.0
 
 
+NOT_PLACED = Placement(confidence=0.0)
+
+
 def sync_clips(reference: Path, originals: list[Path]) -> list[Placement]:
-    """One placement per original, in the same order. A placeholder for now."""
-    return [Placement() for _ in originals]
+    """One placement per original, in the same order."""
+    music = Reference(load_audio(reference))
+    placements = []
+    for path in originals:
+        try:
+            result = sync_clip(music, load_audio(path))
+        except AudioDecodeError as e:
+            log.warning("sync: could not read the sound of %s: %s", path.name, e)
+            placements.append(NOT_PLACED)
+            continue
+        if result.status != "synced" or result.offset_s is None:
+            log.info("sync: %s left out: %s", path.name, result.reason)
+            placements.append(NOT_PLACED)
+            continue
+        placements.append(
+            Placement(
+                offset=result.offset_s,
+                rate=1 + (result.drift_ppm or 0.0) * 1e-6,
+                confidence=result.confidence,
+            )
+        )
+    return placements
