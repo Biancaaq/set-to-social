@@ -1,0 +1,50 @@
+.seg {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.25rem;
+  padding: 0.4rem;
+  border-radius: 999px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* A gradient edge that's brightest at the top. */
+  background:
+    linear-gradient(var(--black), var(--black)) padding-box,
+    linear-gradient(180deg, rgb(255 255 255 / 0.28), rgb(255 255 255 / 0.05) 60%, rgb(255 255 255 / 0.16)) border-box;
+  border: 1.5px solid transparent;
+}
+
+.seg-indicator {
+  position: absolute;
+  top: 0.4rem;
+  bottom: 0.4rem;
+  left: 0;
+  border-radius: 999px;
+  background: var(--violet);
+  box-shadow: 0 0 30px rgb(110 96 238 / 0.45);
+  transition:
+    transform 0.45s var(--ease-spring),
+    width 0.45s var(--ease-spring);
+}
+
+.seg-tab {
+  position: relative;
+  flex: 1 0 auto;
+  padding: 0.85rem 1.3rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font: 700 clamp(0.95rem, 1.3vw, 1.2rem) var(--body);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--med) var(--ease-out);
+}
+
+.seg-tab:hover {
+  color: #fff;
+}
+
+.seg-tab[aria-selected='false']:hover {
+  color: var(--violet-hi);
+}

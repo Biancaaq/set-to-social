@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from app import db, media, uploads
 from app.main import app
 
-EVENT = "UntoldMainStage"
+EVENT = "DemoFestMainStage"
 FAN = "3f2b8c1e-9a4d-4e7b-8c2a-1d5e6f7a8b9c"
 OTHER_FAN = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
 
@@ -56,7 +56,7 @@ def send(client: TestClient, started: dict, data: bytes, offset: int):
 
 
 def test_event_info(client: TestClient) -> None:
-    res = client.get("/api/events/untoldmainstage")
+    res = client.get("/api/events/demofestmainstage")
     assert res.status_code == 200
     assert res.json()["hashtag"] == EVENT
     assert res.json()["limits"]["max_clips"] == 20
@@ -191,7 +191,7 @@ def test_old_database_is_upgraded(
     conn = sqlite3.connect(tmp_path / "app.db")
     conn.executescript(OLD_CONTRIBUTORS + db.SCHEMA)
     conn.executescript("""
-        INSERT INTO events VALUES (1, 'Untold Main Stage', 'UntoldMainStage', 'open', 'x');
+        INSERT INTO events VALUES (1, 'DemoFest Main Stage', 'DemoFestMainStage', 'open', 'x');
         INSERT INTO contributors VALUES (7, 1, 'old@example.com', NULL, NULL, 'fan', 'v1', 'x', 'x');
         INSERT INTO clips (id, contributor_id, original_name, size_bytes, storage_key,
                            status, token_hash, created_at, updated_at)
@@ -210,6 +210,34 @@ def test_old_database_is_upgraded(
         "SELECT id, email, consent_version, device_id FROM contributors WHERE id = 7"
     ).fetchone() == (7, "old@example.com", "v1", None)
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    conn.close()
+
+
+def test_database_with_other_events_gets_the_demo_event(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    conn = sqlite3.connect(tmp_path / "app.db")
+    conn.executescript(db.SCHEMA)
+    conn.execute(
+        "INSERT INTO events (name, hashtag, created_at) VALUES ('Old', 'OldDemo', 'x')"
+    )
+    conn.commit()
+    conn.close()
+
+    monkeypatch.setenv("SETTOSOCIAL_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("SETTOSOCIAL_FFMPEG", str(tmp_path / "no-ffmpeg.exe"))
+    with TestClient(app) as client:
+        res = client.get(f"/api/events/{EVENT}")
+        assert res.status_code == 200
+        assert res.json()["name"] == db.DEMO_EVENT[0]
+    # Opening the app again doesn't add it twice.
+    with TestClient(app):
+        pass
+
+    conn = sqlite3.connect(tmp_path / "app.db")
+    assert conn.execute(
+        "SELECT COUNT(*) FROM events WHERE hashtag = ?", (EVENT,)
+    ).fetchone() == (1,)
     conn.close()
 
 

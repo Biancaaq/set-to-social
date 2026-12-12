@@ -3,13 +3,14 @@ const publicRoutes = new Set([
   'GET /api/webhooks/instagram',
   'POST /api/webhooks/instagram',
 ])
-const teamRoutes = [
+// The QR flow is public; FastAPI checks per-clip bearer tokens on resume and preview.
+const visitorUploadRoutes = [
   /^GET \/api\/events\/(?:%23)?[a-zA-Z0-9_-]+$/,
   /^POST \/api\/events\/(?:%23)?[a-zA-Z0-9_-]+\/clips$/,
   /^(GET|PATCH) \/api\/clips\/[a-f0-9]{32}\/upload$/,
   /^GET \/api\/clips\/[a-f0-9]{32}\/preview$/,
-  /^GET \/api\/instagram\/invite$/,
 ]
+const teamRoutes = [/^GET \/api\/instagram\/invite$/]
 
 const bytes = value => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))
 const decode = value => JSON.parse(new TextDecoder().decode(bytes(value)))
@@ -47,8 +48,9 @@ export default {
     if (url.origin !== 'https://set-to-social.thrivesolution.ro') return reject(404)
     const route = request.method + ' ' + path
     if (!publicRoutes.has(route)) {
-      if (!teamRoutes.some(pattern => pattern.test(route))) return reject(404)
-      if (!await isTeam(request, env)) return reject(403)
+      const visitorUpload = visitorUploadRoutes.some(pattern => pattern.test(route))
+      if (!visitorUpload && !teamRoutes.some(pattern => pattern.test(route))) return reject(404)
+      if (!visitorUpload && !await isTeam(request, env)) return reject(403)
       if (request.headers.has('Origin') && request.headers.get('Origin') !== url.origin) return reject(403)
     }
     if (!env.ORIGIN_CLIENT_ID || !env.ORIGIN_CLIENT_SECRET ||

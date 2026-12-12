@@ -1,0 +1,57 @@
+/*
+ * Drawn with gradients only: no filter and no blend mode. Both force the browser to
+ * repaint the picture whenever it moves, and a page shows dozens of these. Painting
+ * stays inside the box (contain: paint), so a sweeping beam never repaints neighbours.
+ */
+.clip-art {
+  position: relative;
+  overflow: hidden;
+  contain: paint;
+  background:
+    radial-gradient(60% 45% at var(--ax) 8%, color-mix(in oklab, var(--a) 85%, transparent), transparent 70%),
+    radial-gradient(55% 40% at var(--bx) 4%, color-mix(in oklab, var(--b) 80%, transparent), transparent 70%),
+    radial-gradient(90% 60% at 50% 60%, color-mix(in oklab, var(--c) 30%, transparent), transparent 75%),
+    linear-gradient(180deg, #120d24 0%, #07060c 75%);
+}
+
+/* Two fans of light from the stage. Soft edges come from the gradient stops, not a blur. */
+.clip-art-beams {
+  position: absolute;
+  inset: -20% -30% 20%;
+  background:
+    conic-gradient(from calc(160deg + var(--tilt)) at var(--ax) 0%, transparent 0deg, color-mix(in oklab, var(--a) 45%, transparent) 4deg, color-mix(in oklab, var(--a) 45%, transparent) 8deg, transparent 15deg, transparent 29deg, color-mix(in oklab, var(--a) 32%, transparent) 33deg, transparent 41deg),
+    conic-gradient(from calc(170deg - var(--tilt)) at var(--bx) 0%, transparent 0deg, color-mix(in oklab, var(--b) 40%, transparent) 4deg, color-mix(in oklab, var(--b) 40%, transparent) 7deg, transparent 13deg, transparent 25deg, color-mix(in oklab, var(--b) 36%, transparent) 30deg, transparent 38deg);
+  transform-origin: 50% 0;
+}
+
+/* Only transform animates, which the compositor handles without repainting. */
+.clip-art.is-live .clip-art-beams {
+  will-change: transform;
+  animation: beams var(--speed) var(--delay) ease-in-out infinite alternate;
+}
+
+@keyframes beams {
+  from {
+    transform: rotate(-7deg);
+  }
+  to {
+    transform: rotate(7deg);
+  }
+}
+
+.clip-art-crowd {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 55%;
+  fill: #030305;
+}
+
+/* Phone footage is noisy in the dark. A plain overlay, so it costs nothing to blend. */
+.clip-art-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.07;
+  background-image: repeating-radial-gradient(circle at 17% 32%, #fff 0 0.5px, transparent 1px 3px);
+  pointer-events: none;
+}
