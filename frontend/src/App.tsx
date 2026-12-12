@@ -16,6 +16,7 @@ const StaffHub = lazy(() => import('./staff/StaffHub'))
 const Footage = lazy(() => import('./staff/Footage'))
 const Review = lazy(() => import('./staff/Review'))
 const StaffSync = lazy(() => import('./staff/Sync'))
+const StaffUploads = lazy(() => import('./staff/StaffUploads'))
 const VideoPage = lazy(() => import('./staff/VideoPage'))
 const Wrapped = lazy(() => import('./wrapped/Wrapped'))
 const MyVideos = lazy(() => import('./upload/MyVideos'))
@@ -28,9 +29,10 @@ function Screen({ path }: { path: string }) {
   const upload = path.match(/^\/e\/([^/]+)\/?$/)
   if (upload) return <UploadPage key={upload[1]} hashtag={decodeURIComponent(upload[1])} />
   if (localDev && /^\/(?:signup|staff\/(?:access|submissions))\/?$/.test(path)) return <LocalOnlyNotice />
-  if (/^\/my-videos\/?$/.test(path)) return <MyVideos />
+  if (/^\/my-videos\/?$/.test(path)) return localDev ? <LocalOnlyNotice /> : <MyVideos />
   if (/^\/admin\/?$/.test(path)) return <AdminPage />
   if (/^\/staff\/footage\/?$/.test(path)) return <Footage />
+  if (/^\/staff\/uploads\/?$/.test(path)) return <StaffUploads />
   if (/^\/staff\/review\/?$/.test(path)) return <Review />
   if (/^\/staff\/sync\/?$/.test(path)) return <StaffSync />
   if (/^\/staff\/video\/?$/.test(path)) return <VideoPage />
@@ -77,7 +79,7 @@ export default function App() {
     <>
       <SiteHeader />
       <Suspense fallback={<div className="screen-loading" />}>
-        {(/^\/staff(?:\/|$)/.test(path) || /^\/my-videos\/?$/.test(path))
+        {/^\/staff(?:\/|$)/.test(path)
           ? <StaffArea><Screen path={path} /></StaffArea>
           : <Screen path={path} />}
       </Suspense>

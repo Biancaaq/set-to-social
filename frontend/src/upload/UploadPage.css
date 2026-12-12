@@ -443,3 +443,7 @@
 .video-library .my-videos-list h2 { font-size: 1rem; margin-bottom: .35rem; }
 .video-library .my-videos-list .pill { margin-top: .6rem; }
 .video-library-owner { margin: 0; }
+
+.staff-library { display: grid; gap: 1rem; }
+.staff-library .my-videos-list { margin: 0; }
+.staff-library .my-videos-list .pill { margin-top: .6rem; }

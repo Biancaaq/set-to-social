@@ -57,7 +57,7 @@ offers **My videos** and opens it automatically unless the fan chooses to stay. 
 and plays clips associated with the signed-in Firebase account. Legacy uploads without a verified
 owner are not assigned by username or by previously typed email.
 
-In Staff, **All uploads** opens the same library in the admin view, with clips across events and
+The separate Staff page **All uploads** (`/staff/uploads`) lists clips across events and
 links back into Alex's event upload pipeline. The backend verifies the organizer session and
 role before listing clips or serving playback.
 
