@@ -18,8 +18,8 @@ const MENUS: Menu[] = [
       {
         heading: 'For fans',
         items: [
-          { to: '/e/DemoFestMainStage', title: 'Upload clips', text: 'Film, send, done. No app, no password.', icon: '↑' },
-          { to: '/w/demo', title: 'Your Wrapped', text: 'Your night in five cards, and your reward.', icon: '★' },
+          { to: '/e/FestivalMainStage', title: 'Upload clips', text: 'Film, send, done. No app, no password.', icon: '↑' },
+          { to: '/w/festival', title: 'Your Wrapped', text: 'Your night in five cards, and your reward.', icon: '★' },
         ],
       },
       {
@@ -31,7 +31,7 @@ const MENUS: Menu[] = [
         ],
       },
     ],
-    promo: { title: 'New here? Run the demo story.', to: '/#demo', cta: 'Start the demo' },
+    promo: { title: 'New here? Follow a night at the festival.', to: '/#start', cta: 'Start here' },
   },
   {
     label: 'How it works',
@@ -130,8 +130,8 @@ export function SiteHeader() {
               </button>
             </div>
           ))}
-          <Link to="/#demo" className="site-nav-link">
-            Demo
+          <Link to="/#start" className="site-nav-link">
+            Try it
           </Link>
           <Link to="/staff/review" className="site-nav-link">
             Review
@@ -166,7 +166,7 @@ export function SiteHeader() {
         </nav>
 
         <div className="site-actions">
-          <PillLink to="/e/DemoFestMainStage" variant="ghost" className="site-hide-s">
+          <PillLink to="/e/FestivalMainStage" variant="ghost" className="site-hide-s">
             Upload clips
           </PillLink>
           <PillLink to="/staff">Staff login</PillLink>
