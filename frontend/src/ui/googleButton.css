@@ -1,0 +1,23 @@
+/* Google Identity branding: light pill, with Google's unmodified mark on white. */
+.google-button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #747775;
+  border-radius: 100vmax;
+  background: #fff;
+  color: #1f1f1f;
+  font: 500 14px/20px "Google Sans", Arial, sans-serif;
+  text-align: center;
+  cursor: pointer;
+}
+
+.google-button img { display: block; flex: 0 0 18px; object-fit: contain; }
+.google-button:hover:not(:disabled) { background: #f3f6fc; }
+.google-button:focus-visible { outline: 2px solid #a69bff; outline-offset: 3px; }
+.google-button:disabled { opacity: .65; cursor: not-allowed; }

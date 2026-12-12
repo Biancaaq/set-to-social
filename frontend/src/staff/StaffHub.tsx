@@ -8,10 +8,6 @@ import { Link } from '../ui/router'
 import { StaffShell } from './StaffShell'
 
 const GoogleSignIn = lazy(() => import('../GoogleSignIn').then((module) => ({ default: module.GoogleSignIn })))
-const googleConfigured = Boolean(
-  import.meta.env.VITE_FIREBASE_API_KEY?.trim() && import.meta.env.VITE_FIREBASE_APP_ID?.trim(),
-)
-
 export default function StaffHub() {
   const synced = CLIPS.filter((c) => c.offset !== null).length
   const attention = CLIPS.filter((c) => ['unsynced', 'flagged', 'failed'].includes(c.status)).length
@@ -23,20 +19,9 @@ export default function StaffHub() {
     >
       <div className="hub-grid">
         {!localDev && <Reveal className="card hub-signin">
-          {googleConfigured ? (
-            <Suspense fallback={<p className="muted">Loading organizer sign-in…</p>}>
-              <GoogleSignIn />
-            </Suspense>
-          ) : (
-            <section aria-label="Organizer sign-in">
-              <h2>Organizer access</h2>
-              <p>Sign in to your account. Fans verify their email separately on the upload page.</p>
-              <button type="button" disabled>
-                Continue with Google
-              </button>
-              <p>Google sign-in is not configured in this environment.</p>
-            </section>
-          )}
+          <Suspense fallback={<p className="muted">Loading organizer sign-in…</p>}>
+            <GoogleSignIn />
+          </Suspense>
         </Reveal>}
 
         <HubCard

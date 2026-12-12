@@ -66,9 +66,14 @@ export default function AdminPage() {
 
   if (!session) return (
     <main className="admin admin-signin">
-      <h1>Live dashboard</h1>
-      {ready ? <GoogleSignIn /> : <p>Checking your account…</p>}
-      {error && <p role="alert">{error} <button type="button" onClick={showSignIn}>Try again</button></p>}
+      <header className="admin-login-heading">
+        <p className="eyebrow">Set to Social · Staff</p>
+        <h1 className="display">Live dashboard</h1>
+      </header>
+      <div className="admin-login-card">
+        {ready ? <GoogleSignIn /> : <p role="status">Checking your account…</p>}
+        {error && <p role="alert">{error} <button type="button" onClick={showSignIn}>Try again</button></p>}
+      </div>
     </main>
   )
 

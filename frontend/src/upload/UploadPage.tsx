@@ -194,14 +194,20 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
         </p>
       )}
 
-      <section className="upload-card">
-        {event.open && !localDev && <UploadEmail user={emailUser} onUser={setEmailUser} invite={invite}
-          onInvite={setInvite} locked={uploading} />}
-        {!localDev && emailUser && <p className="upload-muted"><Link to="/my-videos">See my uploaded videos</Link></p>}
-        {event.open && <form ref={detailsForm} className="upload-details" onSubmit={event => event.preventDefault()}>
-          <label>Instagram username {verified && <strong>Verified</strong>}
-            <input required autoCapitalize="none" spellCheck={false} pattern="@?[A-Za-z0-9._]{1,30}"
-              value={handle} readOnly={verified} onChange={event => setHandle(event.target.value)} />
+      <section className="upload-card upload-flow" aria-label="Submit footage">
+        {event.open && !localDev && <section className="upload-stage">
+          <UploadStage number="01" title="Verify your email" description="Use Google or get a sign-in link. No password needed." />
+          <UploadEmail user={emailUser} onUser={setEmailUser} invite={invite}
+            onInvite={setInvite} locked={uploading} />
+          {emailUser && <p className="upload-stage-link"><Link to="/my-videos">See my uploaded videos</Link></p>}
+        </section>}
+        {event.open && <form ref={detailsForm} className="upload-stage upload-details" onSubmit={event => event.preventDefault()}>
+          <UploadStage number={localDev ? '01' : '02'} title="Add your details"
+            description="We’ll use your Instagram username to credit any clip we publish." />
+          <label className="upload-field">
+            <span>Instagram username {verified && <strong className="upload-verified-tag">Verified</strong>}</span>
+            <input required autoCapitalize="none" autoComplete="off" spellCheck={false} pattern="@?[A-Za-z0-9._]{1,30}"
+              placeholder="@yourusername" value={handle} readOnly={verified} onChange={event => setHandle(event.target.value)} />
           </label>
           {verified && <button type="button" onClick={() => {
             setVerified(false)
@@ -211,13 +217,16 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
           {invite && !verified && <p role="status">Verifying Instagram username…</p>}
           {inviteError && <p role="status">{inviteError}</p>}
           <UploadPrivacy />
-          <label>
+          <label className="upload-consent">
             <input type="checkbox" required checked={consent} onChange={event => setConsent(event.target.checked)} />
-            {event.consent.text}
+            <span>{event.consent.text}</span>
           </label>
         </form>}
-        <DropZone enabled={event.open && emailReady && (!invite || verified)} onDrop={addFiles}>
-          <label className={`pill pill-primary pill-lg upload-pick${event.open && emailReady ? '' : ' is-disabled'}`}>
+        <section className="upload-stage">
+          <UploadStage number={localDev ? '02' : '03'} title="Choose videos"
+            description="Pick one or more files. Your clips upload in order." />
+          <DropZone enabled={event.open && emailReady && (!invite || verified)} onDrop={addFiles}>
+          <label className={`pill pill-primary pill-lg upload-pick${event.open && emailReady && (!invite || verified) ? '' : ' is-disabled'}`}>
             <input
               type="file"
               accept="video/mp4,video/quicktime,.mp4,.mov"
@@ -227,11 +236,13 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
             />
             {items.length ? 'Add more videos' : 'Choose videos'}
           </label>
-        </DropZone>
-        <p className="upload-muted">
-          MP4 or MOV, {limits.min_seconds} seconds to {limits.max_seconds / 60} minutes, up to{' '}
-          {formatBytes(limits.max_bytes)} each.
-        </p>
+          </DropZone>
+          {event.open && !emailReady && <p className="upload-auth-note">Verify your email to choose videos.</p>}
+          <p className="upload-muted upload-format-note">
+            MP4 or MOV · {limits.min_seconds} seconds to {limits.max_seconds / 60} minutes · Up to{' '}
+            {formatBytes(limits.max_bytes)} each
+          </p>
+        </section>
 
         {items.length > 0 && (
           <ul className="upload-list">
@@ -249,6 +260,18 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
         )}
       </section>
     </main>
+  )
+}
+
+function UploadStage({ number, title, description }: { number: string; title: string; description: string }) {
+  return (
+    <header className="upload-stage-heading">
+      <span className="upload-stage-number" aria-hidden="true">{number}</span>
+      <div>
+        <h2>{title}</h2>
+        <p>{description}</p>
+      </div>
+    </header>
   )
 }
 
