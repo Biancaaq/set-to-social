@@ -12,7 +12,7 @@ The existing [Web CI and Cloudflare Pages](.github/workflows/web.yml) workflow c
 ## Cloudflare Pages
 
 1. Create a Direct Upload Pages project named `set-to-social`, production branch `main`.
-2. Configure GitHub Actions variable `CLOUDFLARE_ACCOUNT_ID` and secret `CLOUDFLARE_PAGES_API_TOKEN` (Pages edit for the intended account only). Leave `WEB_ROOT` unset for `frontend`, and `WEB_OUTPUT` unset for `dist`.
+2. Set GitHub Actions variable `CLOUDFLARE_ACCOUNT_ID`. A repository admin must create the `cloudflare-production` environment, restrict deployments to the `main` branch, and store `CLOUDFLARE_PAGES_API_TOKEN` there (Pages edit for the intended account only). Do not use a repository-wide deploy secret. Leave `WEB_ROOT` unset for `frontend`, and `WEB_OUTPUT` unset for `dist`.
 3. After Firebase is ready, enable `CLOUDFLARE_PAGES_ENABLED=true` and run the workflow on `main`. On success, add `set-to-social.thrivesolution.ro` as a custom domain in Pages and verify HTTPS and login.
 4. Pages serves the frontend only. FastAPI must be hosted separately before the production `/api/health` route can work.
 
