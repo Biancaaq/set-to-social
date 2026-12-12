@@ -12,8 +12,8 @@ export function SiteFooter() {
         <Link to="/e/FestivalMainStage">Upload clips</Link>
         {!localDev && <Link to="/my-videos">My videos</Link>}
         <Link to="/w/festival">Wrapped</Link>
-        <Link to="/staff/footage">Footage</Link>
-        <Link to="/staff/review">Review</Link>
+        <Link to="/staff/footage">Staff upload</Link>
+        <Link to="/staff/review">Select segments</Link>
         <Link to="/staff">Organizer access</Link>
       </nav>
     </footer>

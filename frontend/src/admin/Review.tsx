@@ -40,11 +40,14 @@ export default function Review({
   renderId,
   initialMode,
   onFinished,
+  onDiscarded = onFinished,
 }: {
   renderId: number
   initialMode: Mode
-  /** Called after the video was sent to be made, or the choice was dropped. */
+  /** Called after the video was sent to be made. */
   onFinished: () => void
+  /** Called after the choice was dropped without making a video. Defaults to onFinished. */
+  onDiscarded?: () => void
 }) {
   const [data, setData] = useState<ReviewData | null>(null)
   const [slots, setSlots] = useState<Slot[]>([])
@@ -121,7 +124,7 @@ export default function Review({
     setBusy(true)
     api
       .cancelReview(renderId)
-      .then(onFinished)
+      .then(onDiscarded)
       .catch((e: unknown) => setError(message(e)))
       .finally(() => setBusy(false))
   }
@@ -131,14 +134,14 @@ export default function Review({
   const total = slots.reduce((n, s) => n + s.candidates.length, 0)
 
   return (
-    <section className="admin-card review" aria-labelledby="review-title">
+    <section className="review" aria-labelledby="review-title">
       <div className="review-head">
         <h2 id="review-title">Choose the segments</h2>
         <div className="review-modes" role="group" aria-label="How to choose">
           <button
             type="button"
             aria-pressed={mode === 'manual'}
-            className={mode === 'manual' ? 'admin-primary' : undefined}
+            className={mode === 'manual' ? 'review-primary' : undefined}
             onClick={() => setMode('manual')}
           >
             Manual
@@ -146,7 +149,7 @@ export default function Review({
           <button
             type="button"
             aria-pressed={mode === 'mix'}
-            className={mode === 'mix' ? 'admin-primary' : undefined}
+            className={mode === 'mix' ? 'review-primary' : undefined}
             onClick={() => setMode('mix')}
           >
             Mix (swipe)
@@ -154,7 +157,7 @@ export default function Review({
         </div>
       </div>
 
-      <p className="admin-muted">
+      <p className="review-muted">
         The video lasts {Math.round(data.seconds)} s and has {data.needed} slots, one shot each. We found{' '}
         {total} segments to choose from, up to {Math.max(...slots.map((s) => s.candidates.length))} per slot.
         Keep one segment for each slot.
@@ -188,10 +191,10 @@ export default function Review({
           )}{' '}
           A slot can't have two segments: choosing another one replaces the first.
         </p>
-        <div className="admin-actions">
+        <div className="review-actions">
           <button
             type="button"
-            className="admin-primary"
+            className="review-primary"
             onClick={finish}
             disabled={busy || summary.empty.length > 0}
           >
@@ -281,7 +284,7 @@ function Manual({ slots, onDecide }: { slots: Slot[]; onDecide: (changes: Change
           <li key={slot.slot} className="review-slot">
             <h3>
               Slot {slot.slot + 1}{' '}
-              <span className="admin-muted">
+              <span className="review-muted">
                 {slot.at.toFixed(1)}–{(slot.at + slot.length).toFixed(1)} s · {slot.length.toFixed(1)} s
                 {!chosen && ' · open: the best one not rejected is used'}
               </span>
@@ -298,12 +301,12 @@ function Manual({ slots, onDecide }: { slots: Slot[]; onDecide: (changes: Change
                     {segment.suggested && <span className="review-badge">Suggested</span>}
                   </span>
                   {segment.reasons.length > 0 && (
-                    <span className="admin-muted">{segment.reasons.join(', ')}</span>
+                    <span className="review-muted">{segment.reasons.join(', ')}</span>
                   )}
                   <div className="review-buttons">
                     <button
                       type="button"
-                      className={segment.decision === 'keep' ? 'admin-primary' : undefined}
+                      className={segment.decision === 'keep' ? 'review-primary' : undefined}
                       aria-pressed={segment.decision === 'keep'}
                       onClick={() => keep(slot, segment)}
                     >
@@ -420,7 +423,7 @@ function Mix({
             ))
             .reverse()
         ) : (
-          <div className="admin-empty">
+          <div className="review-empty">
             {filled >= needed
               ? 'Every slot has a segment.'
               : 'No more segments to see. The open slots get the best segment you haven’t rejected.'}
@@ -437,14 +440,14 @@ function Mix({
         </button>
         <button
           type="button"
-          className="admin-primary"
+          className="review-primary"
           onClick={() => swipe('keep')}
           disabled={!top || flying !== null}
         >
           Keep →
         </button>
       </div>
-      <p className="admin-muted">
+      <p className="review-muted">
         Swipe or press the arrow keys: right keeps a segment for its slot and skips the slot's other
         segments, left rejects it. Backspace or Z undoes the last choice.
       </p>
@@ -500,7 +503,7 @@ function SwipeCard({
 
   return (
     <div
-      className={`review-card admin-card${leaning ? ` review-leaning-${leaning}` : ''}`}
+      className={`review-card${leaning ? ` review-leaning-${leaning}` : ''}`}
       style={style}
       onPointerDown={down}
       onPointerMove={move}
@@ -514,12 +517,12 @@ function SwipeCard({
         <strong>{segment.from}</strong> · {percent(segment.score)}
         {segment.suggested && <span className="review-badge">Suggested</span>}
       </span>
-      <span className="admin-muted">
+      <span className="review-muted">
         Slot {slot.slot + 1} · {slot.at.toFixed(1)}–{(slot.at + slot.length).toFixed(1)} s
         {segment.reasons.length > 0 && ` · ${segment.reasons.join(', ')}`}
       </span>
       {last && depth === 0 && (
-        <span className="admin-muted">The other options for this slot were rejected, so this one stays.</span>
+        <span className="review-muted">The other options for this slot were rejected, so this one stays.</span>
       )}
     </div>
   )

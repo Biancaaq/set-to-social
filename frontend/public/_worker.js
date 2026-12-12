@@ -26,6 +26,12 @@ const backendAdminRoutes = [
   /^PUT \/api\/admin\/renders\/[0-9]+\/selection$/,
   /^POST \/api\/admin\/renders\/[0-9]+\/(finish|retry|cancel)$/,
   /^GET \/api\/admin\/clips\/[a-f0-9]{32}\/preview$/,
+  /^GET \/api\/admin\/sync\/events\/[a-zA-Z0-9_-]+\/(status|results)$/,
+  /^POST \/api\/admin\/sync\/events\/[a-zA-Z0-9_-]+\/run$/,
+  /^(PUT|DELETE) \/api\/admin\/sync\/events\/[a-zA-Z0-9_-]+\/reference$/,
+  /^POST \/api\/admin\/sync\/events\/[a-zA-Z0-9_-]+\/groups\/[0-9]+\/export$/,
+  /^GET \/api\/admin\/sync\/clips\/[a-f0-9]{32}\/preview$/,
+  /^PUT \/api\/admin\/sync\/clips\/[a-f0-9]{32}\/nudge$/,
 ]
 const organizerCookie = '__Secure-ssc_staff'
 const fanVideoCookie = '__Secure-ssc_fan_video'

@@ -397,16 +397,19 @@ function GroupPlayer({ group, hashtag }: { group: SyncGroup; hashtag: string }) 
           used when the video is made.
         </p>
         {saveError && <p className="sv-error" role="alert">{saveError}</p>}
-        <div className="sv-export">
-          <button type="button" className="sv-small" onClick={makeEventFile}>Export for editing</button>
-          {exportError && <span className="sv-error">{exportError}</span>}
-          {exported && (
-            <>
-              <span className="sv-dim">Saved {exported.event_json}. To make the video:</span>
-              <code>{exported.command}</code>
-            </>
-          )}
-        </div>
+        <details className="sv-export">
+          <summary className="sv-dim">Export for editing (command line)</summary>
+          <div className="sv-export-body">
+            <button type="button" className="sv-small" onClick={makeEventFile}>Export for editing</button>
+            {exportError && <span className="sv-error">{exportError}</span>}
+            {exported && (
+              <>
+                <span className="sv-dim">Saved {exported.event_json}. To make the video:</span>
+                <code>{exported.command}</code>
+              </>
+            )}
+          </div>
+        </details>
       </div>
     </>
   )

@@ -1,5 +1,6 @@
 import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from 'react'
-import { type EventInfo, type UploadDetails, NetworkError, getEvent, getPreview, getProgress } from './api'
+import { type UploadDetails, getPreview, getProgress } from './api'
+import { useEventInfo } from './useEventInfo'
 import { getDeviceId } from './device'
 import { checkFile, formatBytes, readDuration, uploadFile, type Phase } from './uploader'
 import { ClipArt } from '../ui/ClipArt'
@@ -23,9 +24,14 @@ type Item = {
   token?: string
 }
 
-export default function UploadPage({ hashtag }: { hashtag: string }) {
-  const [event, setEvent] = useState<EventInfo | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
+export default function UploadPage({ hashtag, embedded = false, onClipSent }: {
+  hashtag: string
+  embedded?: boolean
+  onClipSent?: () => void
+}) {
+  const { event, loadError } = useEventInfo(hashtag)
+  const clipSent = useRef(onClipSent)
+  useEffect(() => { clipSent.current = onClipSent }, [onClipSent])
   const [deviceId] = useState(getDeviceId)
 
   const [handle, setHandle] = useState('')
@@ -66,26 +72,6 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
   const running = useRef(false)
   const [tick, setTick] = useState(0)
 
-  // Load the event, retrying while the API is unreachable.
-  useEffect(() => {
-    let cancelled = false
-    let timer: number | undefined
-    const load = () => {
-      getEvent(hashtag)
-        .then((info) => !cancelled && setEvent(info))
-        .catch((e: unknown) => {
-          if (cancelled) return
-          if (e instanceof NetworkError) timer = window.setTimeout(load, 2000)
-          else setLoadError(e instanceof Error ? e.message : 'Something went wrong.')
-        })
-    }
-    load()
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
-    }
-  }, [hashtag])
-
   const update = (id: number, change: Partial<Item>) =>
     setItems((list) => list.map((item) => (item.id === id ? { ...item, ...change } : item)))
 
@@ -98,16 +84,16 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
     uploadFile(event.hashtag, deviceId, next.file, next.seconds, next.details, (sent, phase) =>
       update(next.id, { sent, state: phase }),
     )
-      .then((result) =>
-        result.status === 'failed'
-          ? update(next.id, { state: 'failed', message: result.failure_reason ?? undefined })
-          : update(next.id, {
-              state: 'done',
-              sent: next.file.size,
-              clipId: result.clip_id,
-              token: result.token,
-            }),
-      )
+      .then((result) => {
+        if (result.status === 'failed') {
+          update(next.id, { state: 'failed', message: result.failure_reason ?? undefined })
+          return
+        }
+        update(next.id, {
+          state: 'done', sent: next.file.size, clipId: result.clip_id, token: result.token,
+        })
+        clipSent.current?.()
+      })
       .catch((e: unknown) =>
         update(next.id, {
           state: 'failed',
@@ -120,18 +106,20 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
       })
   }, [items, event, tick, deviceId])
 
+  const Container = embedded ? 'section' : 'main'
+  const containerClass = embedded ? 'upload upload-embedded' : 'upload page'
   if (loadError) {
     return (
-      <main className="upload page">
+      <Container className={containerClass}>
         <p className="upload-error" role="alert">{loadError}</p>
-      </main>
+      </Container>
     )
   }
   if (!event) {
     return (
-      <main className="upload page">
+      <Container className={containerClass}>
         <p className="upload-muted upload-loading">Loading…</p>
-      </main>
+      </Container>
     )
   }
 
@@ -175,8 +163,8 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
   )
 
   return (
-    <main className="upload page">
-      <header className="upload-header">
+    <Container className={containerClass}>
+      {!embedded && <header className="upload-header">
         <ClipArt seed={7} className="upload-header-art" />
         <div className="upload-header-copy">
           <p className="upload-tag">#{event.hashtag}</p>
@@ -186,7 +174,7 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
             you get your own recap of the night.
           </p>
         </div>
-      </header>
+      </header>}
 
       {!event.open && (
         <p className="upload-error" role="alert">
@@ -259,7 +247,7 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
           </p>
         )}
       </section>
-    </main>
+    </Container>
   )
 }
 

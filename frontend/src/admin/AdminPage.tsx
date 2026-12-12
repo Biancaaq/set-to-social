@@ -3,6 +3,7 @@ import { Link } from '../ui/router'
 import { onIdTokenChanged } from '@firebase/auth'
 import { GoogleSignIn } from '../GoogleSignIn'
 import { auth } from '../firebase'
+import { localDev } from '../localDev'
 import * as api from './api'
 import type { Clip, Dashboard, EventName, Mode, Video } from './api'
 import Review from './Review'
@@ -15,41 +16,84 @@ export default function AdminPage() {
   const [session, setSession] = useState<api.StaffSession | null>(null)
   const [events, setEvents] = useState<EventName[]>([])
   const [hashtag, setHashtag] = useState('')
-  const [ready, setReady] = useState(!auth)
+  const [ready, setReady] = useState(false)
+  // True when the session came from demo mode, not from a Google account.
+  const [demo, setDemo] = useState(false)
   const [error, setError] = useState('')
   const [revision, retry] = useState(0)
 
   useEffect(() => {
-    if (!auth) return
+    // A local demo session needs no Google account, so ask for one first. Any failure
+    // (the production API answers 401 or 404) leaves the Google flow as it always was.
+    const lifetime = new AbortController()
     let pending: AbortController | undefined
-    const unsub = onIdTokenChanged(auth, (account) => {
+    let probe: 'pending' | 'ok' | 'failed' = localDev ? 'pending' : 'failed'
+    let demoSession: { staff: api.StaffSession; found: EventName[] } | null = null
+    let noAccount = !auth
+    let taken = false // a Google account is signing in, and wins over the demo session
+
+    const enter = (staff: api.StaffSession, found: EventName[], viaGoogle: boolean) => {
+      setSession(staff)
+      setDemo(!viaGoogle)
+      setEvents(found)
+      setHashtag((previous) => found.some((candidate) => previous === candidate.hashtag)
+        ? previous : found[0]?.hashtag ?? '')
+      setError('')
+      setReady(true)
+    }
+    const signedOut = () => {
+      setSession(null)
+      setReady(true)
+      setError('')
+    }
+    const fallBack = () => {
+      if (taken) return
+      if (demoSession) enter(demoSession.staff, demoSession.found, false)
+      else if (probe === 'failed' && noAccount) signedOut()
+    }
+
+    const internal = (staff: api.StaffSession) => staff.role === 'owner' || staff.role === 'admin'
+    if (localDev) void api.getSession(lifetime.signal).then(async (staff) => {
+      const found = internal(staff) ? await api.getEvents(lifetime.signal) : []
+      if (lifetime.signal.aborted) return
+      probe = 'ok'
+      demoSession = { staff, found }
+      fallBack()
+    }).catch(() => {
+      if (lifetime.signal.aborted) return
+      probe = 'failed'
+      fallBack()
+    })
+
+    if (!localDev && !auth) signedOut()
+
+    const unsub = auth ? onIdTokenChanged(auth, (account) => {
       pending?.abort()
       if (!account) {
-        setSession(null)
-        setReady(true)
+        taken = false
+        noAccount = true
         setError('')
+        fallBack()
         return
       }
+      taken = true
+      noAccount = false
       const check = new AbortController()
       pending = check
       void account.getIdToken().then((token) => api.startSession(token, check.signal)).then(async (staff) => {
         if (check.signal.aborted) return
-        const found = staff.role === 'owner' || staff.role === 'admin' ? await api.getEvents(check.signal) : []
+        const found = internal(staff) ? await api.getEvents(check.signal) : []
         if (check.signal.aborted) return
-        setSession(staff)
-        setEvents(found)
-        setHashtag((previous) => found.some((candidate) => previous === candidate.hashtag)
-          ? previous : found[0]?.hashtag ?? '')
-        setError('')
-        setReady(true)
+        enter(staff, found, true)
       }).catch((e: unknown) => {
         if (check.signal.aborted) return
+        if (demoSession) return enter(demoSession.staff, demoSession.found, false)
         setSession(null)
         setReady(true)
         setError(message(e))
       })
-    })
-    return () => { pending?.abort(); unsub() }
+    }) : undefined
+    return () => { lifetime.abort(); pending?.abort(); unsub?.() }
   }, [revision])
 
   const showSignIn = useCallback(() => {
@@ -88,7 +132,7 @@ export default function AdminPage() {
             {events.map((event) => <option key={event.hashtag} value={event.hashtag}>{event.name}</option>)}
           </select>
         )}
-        <button type="button" onClick={() => void endSession()}>Sign out</button>
+        {!demo && <button type="button" onClick={() => void endSession()}>Sign out</button>}
       </header>
       {error && <p role="alert">{error}</p>}
       {session.can_manage_access && <p><Link to="/staff/access">Manage project access</Link></p>}
@@ -372,7 +416,7 @@ const STATUS: Record<string, string> = {
   compressing: 'Processing',
   compressed: 'Ready',
   synced: 'On the timeline',
-  unsynced: 'Not synced: needs a look',
+  unsynced: 'Ready',
   failed: 'Failed',
 }
 

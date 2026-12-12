@@ -2,16 +2,20 @@
 
 import json
 import sqlite3
+from collections import Counter
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from app import edit
+from app import demo, edit
 from app.db import get_db, now
 from app.pipeline import sync
+from app.settings import data_dir
 from app.staff_auth import require_internal_staff
+from app.sync import routes as sync_routes
+from app.sync.report import result_path
 
 # Fewer cameras than this cannot make a video.
 MIN_CAMERAS = 2
@@ -31,11 +35,23 @@ def find_event(conn: sqlite3.Connection, hashtag: str) -> sqlite3.Row:
 
 @router.get("/events")
 def events(conn: Db) -> list[dict]:
-    rows = conn.execute("SELECT name, hashtag FROM events ORDER BY id DESC")
+    """The event with the newest footage first, which the screens open by default. Events
+    without footage come last."""
+    rows = conn.execute(
+        """
+        SELECT e.name, e.hashtag
+        FROM events e
+        LEFT JOIN contributors p ON p.event_id = e.id
+        LEFT JOIN clips c ON c.contributor_id = p.id AND c.status != 'failed'
+        GROUP BY e.id ORDER BY MAX(c.created_at) DESC NULLS LAST, e.id DESC
+        """
+    )
     return [dict(row) for row in rows]
 
 
-def why_not(conn: sqlite3.Connection, event_id: int, has_ffmpeg: bool) -> str | None:
+def why_not(
+    conn: sqlite3.Connection, event_id: int, has_ffmpeg: bool, *, use_demo: bool = False
+) -> str | None:
     """Why a video can't be requested now, or None if it can."""
     if not has_ffmpeg:
         return "ffmpeg isn't installed on the server."
@@ -45,10 +61,39 @@ def why_not(conn: sqlite3.Connection, event_id: int, has_ffmpeg: bool) -> str | 
     ).fetchone()
     if busy:
         return "A video is already being made."
-    if len({edit.camera(r) for r in edit.ready_clips(conn, event_id)}) < MIN_CAMERAS:
-        what = "different people" if sync.AVAILABLE else "uploads"
+    if (
+        len(
+            {
+                edit.camera(r, use_demo=use_demo)
+                for r in edit.ready_clips(conn, event_id)
+            }
+        )
+        < MIN_CAMERAS
+    ):
+        what = "uploads" if use_demo or not sync.AVAILABLE else "different people"
         return f"It needs processed clips from at least {MIN_CAMERAS} {what}."
     return None
+
+
+def sync_summary(request: Request, event_id: int, clips: list[sqlite3.Row]) -> dict:
+    job = sync_routes.job_for(request, event_id)
+    generated_at = None
+    try:
+        report = json.loads(
+            result_path(data_dir(), event_id).read_text(encoding="utf-8")
+        )
+        value = report.get("generated_at")
+        generated_at = value if isinstance(value, str) else None
+    except (OSError, ValueError, AttributeError):
+        pass
+    count = Counter(c["status"] for c in clips)
+    return {
+        **sync_routes.status_for(job, event_id),
+        "generated_at": generated_at,
+        "placed": count["synced"],
+        "unsynced": count["unsynced"],
+        "pending": count["compressed"],
+    }
 
 
 @router.get("/events/{hashtag}")
@@ -88,14 +133,18 @@ def dashboard(hashtag: str, conn: Db, request: Request) -> dict:
     return {
         "event": {"name": event["name"], "hashtag": event["hashtag"]},
         "sync_available": sync.AVAILABLE,
+        "sync": sync_summary(request, event["id"], rows),
         "video": video,
         "job": {
             **{k: latest[k] for k in ("id", "status", "stage", "error", "mode")},
+            "planned": latest["plan"] is not None,
             "can_retry": retry_problem(latest) is None,
         }
         if latest
         else None,
-        "blocked": why_not(conn, event["id"], has_ffmpeg),
+        "blocked": why_not(
+            conn, event["id"], has_ffmpeg, use_demo=request.app.state.local_demo
+        ),
         "clips": [
             {
                 "id": r["id"],
@@ -129,7 +178,9 @@ def request_video(
     # Taken before the check, so two clicks at once can't queue two videos.
     conn.execute("BEGIN IMMEDIATE")
     has_ffmpeg = request.app.state.worker.find_ffmpeg() is not None
-    if reason := why_not(conn, event["id"], has_ffmpeg):
+    if reason := why_not(
+        conn, event["id"], has_ffmpeg, use_demo=request.app.state.local_demo
+    ):
         raise HTTPException(409, detail={"message": reason})
     # A video still waiting for staff's choice is dropped for the new one.
     conn.execute(
@@ -143,8 +194,24 @@ def request_video(
         "INSERT INTO renders (event_id, status, mode, created_at) VALUES (?, 'queued', ?, ?)",
         (event["id"], mode, now()),
     ).lastrowid
-    conn.commit()
-    request.app.state.worker.notify()
+    worker = request.app.state.worker
+    if request.app.state.local_demo and mode != "auto":
+        # Demo segments take no work to find, so they're ready with this answer instead
+        # of waiting in the worker's queue behind the clips still being compressed.
+        try:
+            planned = demo.plan_video(
+                event,
+                edit.ready_clips(conn, event["id"]),
+                worker.storage,
+                worker.storage.root,
+                lambda text: None,
+            )
+        except edit.CannotMakeVideo as e:
+            raise HTTPException(409, detail={"message": str(e)}) from e
+        worker.save_plan(conn, render_id, planned)
+    else:
+        conn.commit()
+        worker.notify()
     return {"id": render_id}
 
 

@@ -139,3 +139,36 @@ def test_failure_keeps_the_last_video(staff: TestClient, monkeypatch) -> None:
         "error": "Not enough footage.",
     }
     assert data["video"]["caption"] == "first"
+
+
+def test_events_with_the_newest_footage_come_first(staff: TestClient) -> None:
+    with closing(connect(app.state.db_path)) as conn:
+        for name in ("Older", "Newer", "Failed", "Empty"):
+            event = conn.execute(
+                "INSERT INTO events (name, hashtag, created_at) VALUES (?, ?, 'x')",
+                (name, name),
+            ).lastrowid
+            person = conn.execute(
+                "INSERT INTO contributors (event_id, device_id, created_at)"
+                " VALUES (?, ?, 'x')",
+                (event, name),
+            ).lastrowid
+            if name == "Empty":
+                continue
+            day = {"Older": "01", "Newer": "02", "Failed": "03"}[name]
+            conn.execute(
+                "INSERT INTO clips (id, contributor_id, original_name, size_bytes,"
+                " storage_key, status, token_hash, created_at, updated_at)"
+                " VALUES (?, ?, 'a.mp4', 1, 'k', ?, 't', ?, 'x')",
+                (
+                    name,
+                    person,
+                    "failed" if name == "Failed" else "compressed",
+                    f"2026-01-{day}",
+                ),
+            )
+        conn.commit()
+
+    order = [e["hashtag"] for e in staff.get("/api/admin/events").json()]
+
+    assert order == ["Newer", "Older", "Empty", "Failed", "FestivalMainStage"]

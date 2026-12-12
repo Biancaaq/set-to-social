@@ -1,3 +1,91 @@
+/*
+ * The segment chooser. It is used by the staff Select screen and by /admin, so it brings
+ * its own colours and buttons: they come from the page's own variables when it has them
+ * (/admin sets --accent, --border, --ok, --danger and --muted) and from the staff theme otherwise.
+ */
+
+.review {
+  --rv-accent: var(--accent, var(--violet));
+  --rv-line: var(--border, var(--line));
+  --rv-ok: var(--ok, var(--green));
+  --rv-danger: var(--danger, var(--coral));
+  --rv-muted: var(--muted, var(--text-2));
+
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+  padding: 1rem;
+  background: var(--surface, #141417);
+  border: 1px solid var(--rv-line);
+  border-radius: 12px;
+  min-width: 0;
+}
+
+.review h2,
+.review h3,
+.review p {
+  margin: 0;
+}
+
+.review h2 {
+  font-size: 1.25rem;
+}
+
+.review [role='alert'] {
+  color: var(--rv-danger);
+}
+
+.review button {
+  font: inherit;
+  min-height: 2.5rem;
+  padding: 0 0.9rem;
+  border: 1px solid var(--rv-line);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.review button:hover:not(:disabled) {
+  border-color: var(--rv-muted);
+}
+
+.review button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.review button.review-primary {
+  background: var(--rv-accent);
+  border-color: var(--rv-accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.review-muted {
+  color: var(--rv-muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.review-empty {
+  display: grid;
+  place-items: center;
+  min-height: 9rem;
+  padding: 0.75rem;
+  border: 1px dashed var(--rv-line);
+  border-radius: 8px;
+  color: var(--rv-muted);
+  text-align: center;
+}
+
 .review-head {
   display: flex;
   flex-wrap: wrap;
@@ -39,13 +127,13 @@
   gap: 0.35rem;
   align-content: start;
   padding: 0.6rem;
-  border: 2px solid var(--border);
+  border: 2px solid var(--rv-line);
   border-radius: 12px;
   min-width: 0;
 }
 
 .review-option.review-keep {
-  border-color: var(--ok);
+  border-color: var(--rv-ok);
 }
 
 .review-option.review-reject {
@@ -68,14 +156,14 @@
   object-fit: contain;
 }
 
-.review-sound {
+.review .review-sound {
   position: absolute;
   right: 0.5rem;
   bottom: 0.5rem;
-  min-height: 2rem !important;
-  padding: 0 0.6rem !important;
-  background: rgb(0 0 0 / 0.6) !important;
-  border-color: transparent !important;
+  min-height: 2rem;
+  padding: 0 0.6rem;
+  background: rgb(0 0 0 / 0.6);
+  border-color: transparent;
   color: #fff;
   font-size: 0.8rem;
 }
@@ -83,9 +171,9 @@
 .review-badge {
   margin-left: 0.4rem;
   padding: 0.1rem 0.4rem;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--rv-accent);
   border-radius: 999px;
-  color: var(--accent);
+  color: var(--rv-accent);
   font-size: 0.75rem;
   font-weight: 600;
 }
@@ -100,7 +188,7 @@
   display: grid;
   gap: 0.75rem;
   padding-top: 0.75rem;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--rv-line);
 }
 
 .review-mix {
@@ -118,7 +206,7 @@
 
 .review-progress progress {
   width: 100%;
-  accent-color: var(--accent);
+  accent-color: var(--rv-accent);
 }
 
 .review-stack {
@@ -133,6 +221,14 @@
 .review-card {
   position: absolute;
   inset: 0 0 auto;
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+  padding: 1rem;
+  background: var(--surface, #141417);
+  border: 1px solid var(--rv-line);
+  border-radius: 12px;
+  min-width: 0;
   cursor: grab;
 }
 
@@ -157,13 +253,13 @@
 
 .review-stamp-keep {
   left: 1.5rem;
-  color: var(--ok);
+  color: var(--rv-ok);
   transform: rotate(-12deg);
 }
 
 .review-stamp-reject {
   right: 1.5rem;
-  color: var(--danger);
+  color: var(--rv-danger);
   transform: rotate(12deg);
 }
 

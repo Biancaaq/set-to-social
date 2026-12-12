@@ -51,10 +51,13 @@ def ready_clips(conn: sqlite3.Connection, event_id: int) -> list[sqlite3.Row]:
     ).fetchall()
 
 
-def camera(row: sqlite3.Row) -> str:
+def camera(row: sqlite3.Row, *, use_demo: bool = False) -> str:
     """What counts as a separate camera: the person, once sync can say when each clip
-    was filmed. Until then every clip, so one person's uploads are enough to try it."""
-    return str(row["person"]) if sync.AVAILABLE else row["id"]
+    was filmed. Until then every clip, so one person's uploads are enough to try it.
+    Demo mode does the same, for one person trying the whole pipeline."""
+    if use_demo or not sync.AVAILABLE:
+        return row["id"]
+    return str(row["person"])
 
 
 class SelectionError(ValueError):
