@@ -5,9 +5,9 @@
     "node": "^20.19.0 || >=22.12.0"
   },
   "scripts": {
-    "setup": "npm ci && npm --prefix frontend ci && uv sync --directory backend --locked",
+    "setup": "npm ci --include=dev && npm --prefix frontend ci --include=dev && uv sync --directory backend --locked",
     "dev": "concurrently -k -n api,web -c blue,green \"npm run dev:api\" \"npm run dev:web\"",
-    "dev:api": "uv run --directory backend uvicorn app.main:app --env-file ../.env --reload --reload-dir app --port 8000",
+    "dev:api": "node scripts/dev-api.mjs",
     "dev:web": "npm --prefix frontend run dev",
     "check": "uv run --directory backend ruff check && uv run --directory backend ruff format --check && uv run --directory backend pytest && npm --prefix frontend run lint && npm --prefix frontend run build"
   },

@@ -1,5 +1,6 @@
 import { type CSSProperties, type FormEvent, lazy, Suspense, useState } from 'react'
 import { CLIPS, DRAFTS, EVENT, formatTime, WRAPPED } from '../demo/data'
+import { localDev } from '../localDev'
 import { ClipArt } from '../ui/ClipArt'
 import { Pill } from '../ui/Pill'
 import { Reveal } from '../ui/Reveal'
@@ -21,7 +22,7 @@ export default function StaffHub() {
       intro="Everything for one night: who's sending footage, what needs a look, drafts waiting for a swipe, and reward codes at the bar."
     >
       <div className="hub-grid">
-        <Reveal className="card hub-signin">
+        {!localDev && <Reveal className="card hub-signin">
           {googleConfigured ? (
             <Suspense fallback={<p className="muted">Loading organizer sign-in…</p>}>
               <GoogleSignIn />
@@ -36,7 +37,7 @@ export default function StaffHub() {
               <p>Google sign-in is not configured in this environment.</p>
             </section>
           )}
-        </Reveal>
+        </Reveal>}
 
         <HubCard
           to="/staff/footage"
