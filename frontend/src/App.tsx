@@ -5,12 +5,21 @@ import UploadPage from './upload/UploadPage'
 const uploadMatch = window.location.pathname.match(/^\/e\/([^/]+)\/?$/)
 
 const GoogleSignIn = lazy(() => import('./GoogleSignIn').then((module) => ({ default: module.GoogleSignIn })))
+const AdminPage = lazy(() => import('./admin/AdminPage'))
+const isAdmin = /^\/admin\/?$/.test(window.location.pathname)
 const googleConfigured = Boolean(
   import.meta.env.VITE_FIREBASE_API_KEY?.trim() && import.meta.env.VITE_FIREBASE_APP_ID?.trim(),
 )
 
 function App() {
   if (uploadMatch) return <UploadPage hashtag={decodeURIComponent(uploadMatch[1])} />
+  if (isAdmin) {
+    return (
+      <Suspense fallback={<p>Loading…</p>}>
+        <AdminPage />
+      </Suspense>
+    )
+  }
   return <Home />
 }
 
@@ -51,6 +60,9 @@ function Home() {
       <p>API: {status}</p>
       <p>
         <a href="/e/UntoldMainStage">Demo upload page</a>
+      </p>
+      <p>
+        <a href="/admin">Admin dashboard</a>
       </p>
       {googleConfigured ? (
         <Suspense fallback={<p>Loading organizer sign-in…</p>}>

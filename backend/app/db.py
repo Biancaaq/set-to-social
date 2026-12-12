@@ -48,6 +48,46 @@ CREATE TABLE IF NOT EXISTS clips (
 );
 
 CREATE INDEX IF NOT EXISTS clips_by_contributor ON clips (contributor_id);
+
+-- One row per request to make an event's video. The newest 'done' row is the video shown.
+CREATE TABLE IF NOT EXISTS renders (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id     INTEGER NOT NULL REFERENCES events(id),
+    status       TEXT NOT NULL,  -- queued, running, review, done, failed, cancelled
+    -- auto: made without staff. manual, mix: stops in 'review' for staff to choose segments.
+    mode         TEXT NOT NULL DEFAULT 'auto',
+    -- JSON, once the segments to choose from are made: moment, reference clip, slot count.
+    plan         TEXT,
+    stage        TEXT,
+    error        TEXT,
+    video_key    TEXT,
+    details      TEXT,           -- JSON: caption, length, the clips in the video
+    created_at   TEXT NOT NULL,
+    finished_at  TEXT
+);
+
+-- The segments offered to staff for one video: up to a few cameras for each slot (a
+-- stretch between two cuts), of which the video takes one. Times are in seconds.
+CREATE TABLE IF NOT EXISTS candidates (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    render_id     INTEGER NOT NULL REFERENCES renders(id),
+    slot          INTEGER NOT NULL,   -- position in the video, from 0
+    clip_id       TEXT NOT NULL REFERENCES clips(id),
+    contributor   TEXT NOT NULL,      -- the planner's camera key
+    start_s       REAL NOT NULL,      -- timeline time (the music's clock)
+    end_s         REAL NOT NULL,
+    clip_start_s  REAL NOT NULL,      -- the same, in the clip's own time, for previews
+    clip_end_s    REAL NOT NULL,
+    crop_x        REAL NOT NULL,
+    transition    TEXT NOT NULL,      -- JSON: how the slot begins
+    is_drop       INTEGER NOT NULL,
+    score         REAL NOT NULL,
+    reasons       TEXT NOT NULL,      -- JSON list
+    suggested     INTEGER NOT NULL,   -- 1: the automatic edit's pick
+    decision      TEXT                -- keep, reject, or NULL: not decided yet
+);
+
+CREATE INDEX IF NOT EXISTS candidates_by_render ON candidates (render_id, slot);
 """
 
 # Event setup (a staff screen) isn't built yet, so a fresh database gets one demo event.
@@ -107,6 +147,16 @@ def init(path: Path) -> None:
         for column in ("preview_key", "audio_key"):
             if column not in clip_columns:
                 conn.execute(f"ALTER TABLE clips ADD COLUMN {column} TEXT")
+        # renders made before staff could choose segments have neither column.
+        render_columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(renders)")
+        }
+        if "mode" not in render_columns:
+            conn.execute(
+                "ALTER TABLE renders ADD COLUMN mode TEXT NOT NULL DEFAULT 'auto'"
+            )
+        if "plan" not in render_columns:
+            conn.execute("ALTER TABLE renders ADD COLUMN plan TEXT")
         if conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == 0:
             conn.execute(
                 "INSERT INTO events (name, hashtag, created_at) VALUES (?, ?, ?)",
