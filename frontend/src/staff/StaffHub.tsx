@@ -4,7 +4,6 @@ import { ClipArt } from '../ui/ClipArt'
 import { Pill } from '../ui/Pill'
 import { Reveal } from '../ui/Reveal'
 import { Link } from '../ui/router'
-import { InstagramStaff } from './InstagramStaff'
 import { StaffShell } from './StaffShell'
 
 const GoogleSignIn = lazy(() => import('../GoogleSignIn').then((module) => ({ default: module.GoogleSignIn })))
@@ -83,7 +82,6 @@ export default function StaffHub() {
           </p>
         </Reveal>
 
-        <InstagramStaff />
         <CodeCheck />
       </div>
     </StaffShell>

@@ -7,3 +7,7 @@ export type StaffAccess =
   | { kind: 'error'; message: string }
 
 export const StaffAccessContext = createContext<StaffAccess>({ kind: 'signed-out' })
+
+export function canViewSubmissions(access: StaffAccess) {
+  return access.kind === 'signed-in' && (access.session.role === 'owner' || access.session.role === 'admin')
+}
