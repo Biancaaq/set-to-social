@@ -7,6 +7,13 @@ from pathlib import Path
 from fastapi import Request
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS staff_blocks (
+    email      TEXT PRIMARY KEY COLLATE NOCASE,
+    status     TEXT NOT NULL CHECK (status IN ('suspended', 'removed')),
+    changed_by TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS staff_sessions (
     token_hash TEXT PRIMARY KEY,
     uid        TEXT NOT NULL,

@@ -8,6 +8,8 @@ import UploadPage from './upload/UploadPage'
 
 const AdminPage = lazy(() => import('./admin/AdminPage'))
 const SyncPage = lazy(() => import('./sync/SyncPage'))
+const StaffArea = lazy(() => import('./staff/StaffArea'))
+const AccessPage = lazy(() => import('./staff/AccessPage'))
 const StaffHub = lazy(() => import('./staff/StaffHub'))
 const Footage = lazy(() => import('./staff/Footage'))
 const Review = lazy(() => import('./staff/Review'))
@@ -24,6 +26,7 @@ function Screen({ path }: { path: string }) {
   if (/^\/staff\/footage\/?$/.test(path)) return <Footage />
   if (/^\/staff\/review\/?$/.test(path)) return <Review />
   if (/^\/staff\/?$/.test(path)) return <StaffHub />
+  if (/^\/staff\/access\/?$/.test(path)) return <AccessPage />
   if (path === '/' || path === '') return <Landing />
   return <NotFound />
 }
@@ -54,7 +57,9 @@ export default function App() {
     <>
       <SiteHeader />
       <Suspense fallback={<div className="screen-loading" />}>
-        <Screen path={path} />
+        {/^\/staff(?:\/|$)/.test(path)
+          ? <StaffArea><Screen path={path} /></StaffArea>
+          : <Screen path={path} />}
       </Suspense>
       <SiteFooter />
     </>
