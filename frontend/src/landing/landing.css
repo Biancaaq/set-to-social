@@ -16,6 +16,8 @@
 .hero-stage {
   position: sticky;
   top: 0;
+  /* Its own stacking layer, under the carousel that slides over it at the end. */
+  z-index: 0;
   height: 100vh;
   height: 100svh;
   overflow: hidden;
@@ -89,7 +91,9 @@
   z-index: 1;
   perspective: 800px;
   pointer-events: none;
-  opacity: calc((var(--p) - 0.17) * 10);
+  /* Fades in after the room, and out again over the last fifth of the hero while
+   * the carousel rises over it (see .carousel). */
+  opacity: min(calc((var(--p) - 0.17) * 10), calc((1 - var(--p)) * 5));
 }
 
 .hero[data-field] .field {
@@ -106,10 +110,13 @@
   border-radius: 14px;
   box-shadow: 0 20px 60px rgb(0 0 0 / 0.6);
   transform: translate(-50%, -50%) translate3d(var(--x), var(--y), calc(var(--now) * 1px));
-  /* Fade in from far away, and out before getting close: near the camera a tile would
-   * be drawn several times its size, which is what made this part slow. */
-  opacity: min(1, calc((var(--now) + 4200) / 1200), calc((380 - var(--now)) / 220));
-  will-change: transform, opacity;
+  /* Fade in from far away, and out before getting close. Near the camera a tile is
+   * drawn several times its size. Chrome drops the picture of a tile once it's fully
+   * transparent, so scrolling back up redraws it from scratch at whatever size it
+   * reappears: fading out by a small size keeps that redraw cheap. */
+  opacity: min(1, calc((var(--now) + 4200) / 1200), calc((150 - var(--now)) / 200));
+  /* Not opacity: with it, the upward scroll stuttered more in testing. */
+  will-change: transform;
 }
 
 /* A small headline on the back wall, the room does the shouting. */
@@ -117,6 +124,10 @@
   position: absolute;
   inset: 0;
   z-index: 2;
+  /* Drifts up and fades as the carousel arrives, gone just before it reaches the
+   * middle of the screen. */
+  opacity: calc((0.96 - var(--p)) * 6.5);
+  transform: translateY(calc(max(0, var(--p) - 0.8) * -40vh));
   display: grid;
   place-content: center;
   justify-items: center;
@@ -163,6 +174,10 @@
   --slide: min(82vw, 1100px);
   --gap: 1.5rem;
   position: relative;
+  z-index: 1;
+  /* Starts rising over the pinned hero for its last fifth, so the hero blends into
+   * it instead of ending and leaving a screen of empty black. */
+  margin-top: -60vh;
   padding: 6rem 0 4rem;
 }
 
@@ -320,7 +335,7 @@
   inset: 0;
   transform-style: preserve-3d;
   will-change: transform;
-  animation: ring 48s linear infinite;
+  animation: ring 20s linear infinite;
 }
 
 @keyframes ring {
@@ -880,66 +895,45 @@
   justify-items: center;
   gap: 1.4rem;
   text-align: center;
-  margin-bottom: 3.5rem;
 }
 
 .demo-cta-head .lede {
   text-align: center;
 }
 
-.demo-cta-row {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: min(78vw, 340px);
-  gap: 1.25rem;
-  overflow-x: auto;
-  padding: 0 max(1.75rem, (100vw - 1460px) / 2) 1rem;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
+/* ================================================================ Hover
+ * Mouse only, and subtle: the pictures lean in a little, moving things hold still
+ * while you read them.
+ */
+
+.carousel-phone,
+.demo-phone,
+.demo-cut-phone {
+  transition: scale 0.7s var(--ease-out);
 }
 
-.demo-cta-item {
-  scroll-snap-align: start;
+/* The Wrapped stories already have a transition for their fan-out. */
+.demo-story {
+  transition:
+    transform 0.9s var(--ease-spring),
+    scale 0.7s var(--ease-out);
 }
 
-.demo-cta-card {
-  position: relative;
-  display: block;
-  aspect-ratio: 3 / 4;
-  overflow: hidden;
-  text-decoration: none;
-}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  /* Only the picture under the pointer zooms, not the whole card around it. */
+  .carousel-slide.is-active .carousel-phone:hover {
+    scale: 1.03;
+  }
 
-.demo-cta-card > .clip-art {
-  position: absolute;
-  inset: 0;
-}
+  .demo-phone:hover,
+  .demo-cut-phone:hover {
+    scale: 1.04;
+  }
 
-.demo-cta-copy {
-  position: absolute;
-  inset: auto 0 0;
-  display: grid;
-  gap: 0.45rem;
-  padding: 1.25rem;
-  background: linear-gradient(transparent, rgb(0 0 0 / 0.9) 45%);
-  color: var(--text-2);
-  font-size: 0.9rem;
-}
-
-.demo-cta-copy .display-m {
-  color: #fff;
-}
-
-.demo-cta-n {
-  color: var(--frame);
-  font-size: 2.6rem;
-}
-
-.demo-cta-arrows {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.6rem;
-  margin-top: 1rem;
+  /* Grows where it is: a story behind another stays behind. */
+  .demo-story:hover {
+    scale: 1.04;
+  }
 }
 
 /* ================================================================ Small screens */
@@ -998,6 +992,11 @@
 
   .field {
     display: none;
+  }
+
+  /* The hero isn't pinned here, so there's nothing to slide over. */
+  .carousel {
+    margin-top: 0;
   }
 
   .stats-ring {

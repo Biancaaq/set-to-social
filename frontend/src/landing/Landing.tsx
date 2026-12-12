@@ -4,7 +4,6 @@ import { ClipArt } from '../ui/ClipArt'
 import { PillLink } from '../ui/Pill'
 import { Reveal } from '../ui/Reveal'
 import { SegmentedTabs } from '../ui/SegmentedTabs'
-import { Link } from '../ui/router'
 import { Room } from './Room'
 import { useScrollProgress } from '../ui/useScrollProgress'
 import { WarpedWord } from '../ui/WarpedWord'
@@ -51,7 +50,7 @@ function Hero() {
     const el = ref.current
     if (!el) return
     const tunnel = p < 0.3
-    const field = p > 0.17 && p < 0.999
+    const field = p > 0.17 && p < 1
     if (el.hasAttribute('data-tunnel') !== tunnel) el.toggleAttribute('data-tunnel', tunnel)
     if (el.hasAttribute('data-field') !== field) el.toggleAttribute('data-field', field)
   }, [])
@@ -482,20 +481,7 @@ function Audience() {
 
 /* ------------------------------------------------------------------ Demo CTA */
 
-const DEMO_STEPS = [
-  { n: '01', title: 'Upload from your phone', text: 'Open the event page and send a clip.', to: '/e/DemoFestMainStage', frame: 'var(--green)', seed: 22 },
-  { n: '02', title: 'Watch it land', text: 'See every clip on the synced timeline.', to: '/staff/footage', frame: 'var(--yellow)', seed: 24 },
-  { n: '03', title: 'Swipe to approve', text: 'Approve a finished, credited video.', to: '/staff/review', frame: 'var(--pink)', seed: 26 },
-  { n: '04', title: 'Open the Wrapped', text: 'See the fan made the cut.', to: '/w/demo', frame: 'var(--violet)', seed: 28 },
-]
-
 function DemoCta() {
-  const scroller = useRef<HTMLDivElement>(null)
-  const scroll = useCallback((dir: number) => {
-    const el = scroller.current
-    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: 'smooth' })
-  }, [])
-
   return (
     <section id="demo" className="demo-cta" aria-labelledby="demo-title">
       <Reveal className="demo-cta-head wrap">
@@ -511,28 +497,6 @@ function DemoCta() {
         <PillLink to="/e/DemoFestMainStage">Start with an upload</PillLink>
       </Reveal>
 
-      <div className="demo-cta-row" ref={scroller}>
-        {DEMO_STEPS.map((step, i) => (
-          <Reveal key={step.n} delay={i * 0.08} className="demo-cta-item">
-            <Link to={step.to} className="demo-cta-card framed media-zoom" style={{ '--frame': step.frame } as CSSProperties}>
-              <ClipArt seed={step.seed} />
-              <span className="demo-cta-copy">
-                <span className="display demo-cta-n">{step.n}</span>
-                <span className="display display-m">{step.title}</span>
-                <span>{step.text}</span>
-              </span>
-            </Link>
-          </Reveal>
-        ))}
-      </div>
-      <div className="demo-cta-arrows wrap">
-        <button type="button" className="round" aria-label="Scroll back" onClick={() => scroll(-1)}>
-          ‹
-        </button>
-        <button type="button" className="round" aria-label="Scroll on" onClick={() => scroll(1)}>
-          ›
-        </button>
-      </div>
     </section>
   )
 }

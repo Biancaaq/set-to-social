@@ -304,12 +304,16 @@ video {
   background: var(--surface);
 }
 
-.media-zoom > * {
-  transition: transform 0.6s var(--ease-out);
+/* Zooms the picture only, so the card's text stays put. Uses `scale`, which adds to
+ * any transform the picture already has. */
+.media-zoom > .clip-art {
+  transition: scale 0.7s var(--ease-out);
 }
 
-.media-zoom:hover > * {
-  transform: scale(1.05);
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .media-zoom:hover > .clip-art {
+    scale: 1.04;
+  }
 }
 
 /* A thick accent frame, as on the closing tutorial cards. */
