@@ -1,5 +1,9 @@
 """Run the whole pipeline: python -m app.pipeline.run event.json out_dir [--count 3]
 
+--template, --title, --intensity, --look and --transition style the videos (see templates.py).
+With --plan plan_N.json only that video is rendered again, with the style given on top of the
+saved one: its cuts and cameras stay.
+
 Writes music.json, scores/<clip id>.json, plan_N.json and video_N.mp4 into out_dir. Music and
 scores are reused while their source file is not newer, so only moments, plans and renders
 repeat when something changes.
@@ -15,12 +19,13 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from app.pipeline.media import make_proxy
-from app.pipeline.models import ClipAnalysis, Event, MusicAnalysis
+from app.pipeline.models import ClipAnalysis, EditPlan, Event, MusicAnalysis, Style
 from app.pipeline.moments import find_moments
 from app.pipeline.music import analyze_music
 from app.pipeline.planner import build_plan
 from app.pipeline.render import render
 from app.pipeline.scorers import analyze_clip
+from app.pipeline.templates import TEMPLATES
 
 
 def load_event(path: Path) -> Event:
@@ -83,6 +88,49 @@ def analyze_clips(event: Event, out: Path) -> dict[str, ClipAnalysis]:
     return analyses
 
 
+def add_style_options(parser: argparse.ArgumentParser) -> None:
+    group = parser.add_argument_group("style")
+    group.add_argument("--template", choices=list(TEMPLATES))
+    group.add_argument("--title", help="empty for none")
+    group.add_argument("--intensity", type=float, help="of the effects: 0 to 1.5")
+    group.add_argument("--look", help="none, vivid, mono or warm")
+    group.add_argument(
+        "--transition",
+        action="append",
+        metavar="SLOT=KIND",
+        help="how one slot (from 1) begins, for example 3=whip; can be repeated",
+    )
+
+
+def style_from(args: argparse.Namespace, saved: Style) -> Style:
+    """`saved` with the options that were given. Raises ValueError if one is invalid."""
+    given = {
+        name: value
+        for name in ("template", "title", "intensity", "look")
+        if (value := getattr(args, name)) is not None
+    }
+    single = dict(saved.transitions)
+    for text in args.transition or []:
+        slot, _, kind = text.partition("=")
+        if (
+            not slot.isdecimal() or int(slot) < 2
+        ):  # the first slot has nothing before it
+            raise ValueError(f"--transition {text}: expected SLOT=KIND, SLOT from 2")
+        single[int(slot) - 1] = kind
+    return Style.model_validate(saved.model_dump() | given | {"transitions": single})
+
+
+def restyle(event: Event, path: Path, args: argparse.Namespace) -> int:
+    """Render a saved plan again with another style, and save the style in it."""
+    plan = EditPlan.model_validate_json(path.read_text(encoding="utf-8"))
+    plan.style = style_from(args, plan.style)
+    output = path.with_name(path.stem.replace("plan", "video") + ".mp4")
+    with timed(output.name):
+        render(event, plan, output)
+    path.write_text(plan.model_dump_json(indent=1), encoding="utf-8")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Turn an event's synced clips into beat-cut videos."
@@ -90,9 +138,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("event", type=Path, help="event.json")
     parser.add_argument("out_dir", type=Path)
     parser.add_argument("--count", type=int, default=3, help="number of videos")
+    parser.add_argument("--plan", type=Path, help="render only this saved plan again")
+    add_style_options(parser)
     args = parser.parse_args(argv)
+    try:
+        style = style_from(args, Style())
+    except ValueError as exc:
+        parser.error(str(exc))
 
     event = load_event(args.event)
+    if args.plan:
+        return restyle(event, args.plan, args)
     out: Path = args.out_dir
     out.mkdir(parents=True, exist_ok=True)
 
@@ -123,7 +179,14 @@ def main(argv: list[str] | None = None) -> int:
     for number, moment in enumerate(moments, 1):
         try:
             with timed(f"video {number}"):
-                plan = build_plan(event, music, analyses, moment)
+                plan = build_plan(
+                    event,
+                    music,
+                    analyses,
+                    moment,
+                    beats_per_cut=TEMPLATES[style.template].beats_per_cut,
+                )
+                plan.style = style
                 (out / f"plan_{number}.json").write_text(
                     plan.model_dump_json(indent=1), encoding="utf-8"
                 )

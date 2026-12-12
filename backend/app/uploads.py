@@ -30,7 +30,7 @@ from pydantic import BaseModel, Field
 from starlette.requests import ClientDisconnect
 
 from app import media, my_uploads
-from app.db import get_db, now
+from app.db import get_db, now, worker_state
 from app.routes.instagram import checked_invite
 from app.staff_auth import Identity
 from app.storage import LocalStorage
@@ -319,8 +319,9 @@ def upload_status(
     clip = authorized_clip(conn, clip_id, authorization)
     return {
         **progress(clip, storage(request)),
-        # False when this server has no ffmpeg, so the page stops waiting for a copy.
-        "can_compress": request.app.state.worker.find_ffmpeg() is not None,
+        # False when no worker with ffmpeg is running, so the page stops waiting for a
+        # copy.
+        "can_compress": worker_state(conn)[1],
     }
 
 
@@ -406,7 +407,6 @@ async def upload_chunk(
             )
         elif offset == total:
             finish(conn, store, clip)
-            request.app.state.worker.notify()
     _locks.pop(clip_id, None)
 
     clip = conn.execute("SELECT * FROM clips WHERE id = ?", (clip_id,)).fetchone()

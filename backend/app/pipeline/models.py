@@ -11,7 +11,10 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 Mood = Literal["energetic", "calm"]
-TransitionKind = Literal["cut", "crossfade", "flash", "zoom", "whip"]
+TransitionKind = Literal[
+    "cut", "crossfade", "flash", "zoom", "whip", "smear", "burn", "invert", "dip"
+]
+Look = Literal["none", "vivid", "mono", "warm"]
 
 
 class SyncedClip(BaseModel):
@@ -126,7 +129,11 @@ class Moment(BaseModel):
 
 
 class Transition(BaseModel):
-    """How a segment begins. Centered on the cut, so it borrows duration/2 from each side."""
+    """How a segment begins.
+
+    A crossfade is centered on the cut, so it borrows duration/2 of footage from each side.
+    The others are a hard cut with an effect around it and need no extra footage.
+    """
 
     kind: TransitionKind = "cut"
     duration: float = 0.0
@@ -141,6 +148,7 @@ class Segment(BaseModel):
     transition: Transition = Transition()
     score: float
     reasons: list[str] = []
+    slot: int | None = Field(None, description="the (first) slot it fills")
 
 
 class Candidate(BaseModel):
@@ -160,6 +168,25 @@ class Candidate(BaseModel):
     suggested: bool = Field(False, description="the camera the automatic edit uses")
 
 
+class Style(BaseModel):
+    """The look of a video: a template (see templates.py) and the small edits on top of it.
+
+    Changing it never changes the cuts or the cameras, so only the render repeats.
+    """
+
+    template: str = "classic"
+    title: str | None = Field(
+        None, max_length=60, description="None: the template's own; empty: no title"
+    )
+    intensity: float = Field(
+        1.0, ge=0, le=1.5, description="strength of the effects, 0 = none"
+    )
+    look: Look | None = Field(None, description="None: the template's own")
+    transitions: dict[int, TransitionKind] = Field(
+        {}, description="how single slots begin, instead of the template's choice"
+    )
+
+
 class EditPlan(BaseModel):
     """Everything the render needs besides the event's files."""
 
@@ -169,6 +196,9 @@ class EditPlan(BaseModel):
     candidates: list[Candidate] = Field(
         [], description="the cameras that could film each slot, best first"
     )
+    beats: list[float] = Field([], description="timeline times inside the moment")
+    drops: list[float] = Field([], description="the beats on which a drop hits")
+    style: Style = Style()
 
 
 # V table of the spec. 0 = ignored, 3 = strong. A new condition = a scorer + a line here.

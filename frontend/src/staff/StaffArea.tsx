@@ -8,25 +8,25 @@ import { StaffAccessContext, type StaffAccess } from './staffAccessContext'
 export default function StaffArea({ children }: { children: ReactNode }) {
   const [access, setAccess] = useState<StaffAccess>({ kind: 'loading' })
   useEffect(() => {
-    // A local demo session needs no Google account, so ask for one first. Any failure
+    // A local session needs no Google account, so ask for one first. Any failure
     // (the production API answers 401 or 404) leaves the Google flow as it always was.
     const lifetime = new AbortController()
     let pending: AbortController | undefined
     let probe: 'pending' | 'ok' | 'failed' = localDev ? 'pending' : 'failed'
-    let demo: StaffSession | null = null
+    let local: StaffSession | null = null
     let noAccount = !auth
-    let taken = false // a Google account is signing in, and wins over the demo session
+    let taken = false // a Google account is signing in, and wins over the local session
 
     const fallBack = () => {
       if (taken) return
-      if (demo) setAccess({ kind: 'signed-in', session: demo })
+      if (local) setAccess({ kind: 'signed-in', session: local })
       else if (probe === 'failed' && noAccount) setAccess({ kind: 'signed-out' })
     }
 
     if (localDev) void getSession(lifetime.signal).then((session) => {
       if (lifetime.signal.aborted) return
       probe = 'ok'
-      demo = session
+      local = session
       fallBack()
     }).catch(() => {
       if (lifetime.signal.aborted) return
@@ -52,7 +52,7 @@ export default function StaffArea({ children }: { children: ReactNode }) {
         if (!controller.signal.aborted) setAccess({ kind: 'signed-in', session })
       }).catch((error: unknown) => {
         if (controller.signal.aborted) return
-        if (demo) setAccess({ kind: 'signed-in', session: demo })
+        if (local) setAccess({ kind: 'signed-in', session: local })
         else setAccess({
           kind: 'error',
           message: error instanceof Error ? error.message : 'Could not verify your account.',
@@ -60,7 +60,7 @@ export default function StaffArea({ children }: { children: ReactNode }) {
       })
     }, () => {
       pending?.abort()
-      if (demo) return
+      if (local) return
       taken = true
       setAccess({ kind: 'error', message: 'Could not verify your account.' })
     }) : undefined

@@ -1,85 +1,130 @@
 import { useContext, useState } from 'react'
-import { type Clip, type Dashboard, type Video, videoUrl } from '../admin/api'
+import { cancelReview, type Clip, type Dashboard, reopenVideo, retrySelection, type Video, videoUrl } from '../admin/api'
+import { navigate } from '../ui/navigation'
 import { Pill, PillLink } from '../ui/Pill'
-import { formatLength, withEvent } from './pipeline'
+import { activeJobs, failedJobs, formatLength, withEvent } from './pipeline'
 import { StaffGate } from './StaffGate'
 import { StaffShell } from './StaffShell'
+import { ShareVideo } from './ShareVideo'
 import { canEditPipeline, StaffAccessContext } from './staffAccessContext'
-import { usePipeline } from './usePipeline'
+import { usePipeline, type Pipeline } from './usePipeline'
 
-/** The Video step: progress while it's made, then the video, its caption and the clips in it. */
+const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.')
+
+/** The Video step: the videos being made, then every finished one with its caption and clips. */
 export default function VideoPage() {
   const pipeline = usePipeline()
   const canEdit = canEditPipeline(useContext(StaffAccessContext))
   return (
     <StaffShell
       title="Video"
-      intro="The finished video, its caption, and the clips it was made from."
+      intro="The finished videos, their captions, and the clips they were made from."
       pipeline={pipeline}
       step="video"
     >
-      <StaffGate pipeline={pipeline}>{(data) => <VideoBody data={data} canEdit={canEdit} />}</StaffGate>
+      <StaffGate pipeline={pipeline}>{(data) => <VideoBody data={data} canEdit={canEdit} pipeline={pipeline} />}</StaffGate>
     </StaffShell>
   )
 }
 
-function VideoBody({ data, canEdit }: { data: Dashboard; canEdit: boolean }) {
-  const { job, video } = data
-  const making = job?.status === 'queued' || job?.status === 'running'
-  const select = withEvent('/staff/review')
+/** The Select screen with one draft open. */
+function openDraft(id: number) {
+  const to = withEvent('/staff/review')
+  navigate(`${to}${to.includes('?') ? '&' : '?'}draft=${id}`)
+}
+
+function VideoBody({ data, canEdit, pipeline }: { data: Dashboard; canEdit: boolean; pipeline: Pipeline }) {
+  const [asking, setAsking] = useState(false)
+  const [error, setError] = useState('')
+  const { videos } = data
+  const making = activeJobs(data)
+  const failed = failedJobs(data)
+
+  function ask(action: Promise<unknown>) {
+    setAsking(true)
+    setError('')
+    action
+      .catch((e: unknown) => setError(message(e)))
+      .finally(() => {
+        setAsking(false)
+        pipeline.refresh()
+      })
+  }
 
   return (
     <>
-      {making && (
-        <section className="card step-note" aria-labelledby="making-title">
-          <h2 id="making-title" className="display display-m">
-            {video ? 'Making a new video' : 'Making the video'}
-          </h2>
+      {error && (
+        <p className="select-error" role="alert">
+          {error}
+        </p>
+      )}
+
+      {making.map((job, i) => (
+        <section key={job.id} className="card step-note" aria-label="A video being made">
           <p role="status">
-            <span className="spinner" aria-hidden /> {job?.stage ?? 'Waiting to start'}…
+            <span className="spinner" aria-hidden />{' '}
+            {job.status === 'running' ? `${job.stage ?? 'Starting'}…` : `Waiting its turn${making.length > 1 ? ` (${i + 1} of ${making.length})` : ''}…`}
           </p>
         </section>
-      )}
+      ))}
 
-      {job?.status === 'review' && (
-        <section className="card step-note">
-          <p>Your segments are ready and waiting for your choice.</p>
-          <PillLink to={select} variant="violet" size="sm">
-            Choose the segments
-          </PillLink>
-        </section>
-      )}
-
-      {job?.status === 'failed' && (
-        <section className="card step-note">
+      {failed.map((job) => (
+        <section key={job.id} className="card step-note">
           <p role="alert">{job.error ?? 'The video could not be made.'}</p>
-          <PillLink to={select} variant="violet" size="sm">
-            Back to Select
+          {canEdit && (
+            <div className="select-row">
+              {job.can_retry && (
+                <Pill size="sm" variant="violet" disabled={asking} onClick={() => ask(retrySelection(job.id).then(() => openDraft(job.id)))}>
+                  Choose again
+                </Pill>
+              )}
+              <Pill size="sm" variant="ghost" disabled={asking} onClick={() => ask(cancelReview(job.id))}>
+                Discard
+              </Pill>
+            </div>
+          )}
+        </section>
+      ))}
+
+      {videos.map((video, i) => (
+        <VideoCard
+          key={video.id}
+          video={video}
+          title={videos.length > 1 ? `Video ${videos.length - i}` : 'Your video'}
+          clips={data.clips}
+          onReopen={canEdit && video.can_reopen ? () => ask(reopenVideo(video.id).then(({ id }) => openDraft(id))) : undefined}
+          asking={asking}
+          share={canEdit ? <ShareVideo video={video} connected={data.posting} onPosted={pipeline.refresh} /> : null}
+        />
+      ))}
+
+      {videos.length === 0 && making.length === 0 && failed.length === 0 && (
+        <section className="card step-note">
+          <p>There's no video yet. Render a draft to make one.</p>
+          <PillLink to={withEvent('/staff/review')} variant="violet" size="sm">
+            Go to Select
           </PillLink>
         </section>
-      )}
-
-      {/* While a new one is made, only its progress shows. */}
-      {making ? null : video ? (
-        <>
-          <VideoCard key={video.id} video={video} canEdit={canEdit} />
-          <UsedClips clips={data.clips} />
-        </>
-      ) : (
-        job?.status !== 'review' && (
-          <section className="card step-note">
-            <p>There's no video yet. Choose the segments to make one.</p>
-            <PillLink to={select} variant="violet" size="sm">
-              Go to Select
-            </PillLink>
-          </section>
-        )
       )}
     </>
   )
 }
 
-function VideoCard({ video, canEdit }: { video: Video; canEdit: boolean }) {
+function VideoCard({
+  video,
+  title,
+  clips,
+  onReopen,
+  asking,
+  share,
+}: {
+  video: Video
+  title: string
+  clips: Clip[]
+  onReopen?: () => void
+  asking: boolean
+  share: React.ReactNode
+}) {
   const [copied, setCopied] = useState<'idle' | 'done' | 'failed'>('idle')
   const src = videoUrl(video.id)
 
@@ -93,12 +138,10 @@ function VideoCard({ video, canEdit }: { video: Video; canEdit: boolean }) {
   }
 
   return (
-    <section className="card video-card" aria-labelledby="video-title">
+    <section className="card video-card" aria-label={title}>
       <video className="video-player" src={src} controls playsInline preload="metadata" />
       <div className="video-info">
-        <h2 id="video-title" className="display display-m">
-          Your video
-        </h2>
+        <h2 className="display display-m">{title}</h2>
         <dl className="video-facts">
           <dt>Length</dt>
           <dd>{formatLength(video.seconds)}</dd>
@@ -115,7 +158,7 @@ function VideoCard({ video, canEdit }: { video: Video; canEdit: boolean }) {
         </dl>
 
         <div className="video-caption">
-          <h3 id="caption-title">Caption</h3>
+          <h3>Caption</h3>
           <p>{video.caption}</p>
           <div className="select-row">
             <Pill size="sm" variant="ghost" onClick={() => void copyCaption()}>
@@ -128,33 +171,33 @@ function VideoCard({ video, canEdit }: { video: Video; canEdit: boolean }) {
           </div>
         </div>
 
+        <UsedClips video={video} clips={clips} />
+
         <div className="select-row">
           <a className="pill pill-primary" href={`${src}?download=true`} download>
             Download MP4
           </a>
-          {/* Posting is not wired up yet. */}
-          <Pill variant="ghost" disabled title="Coming soon">Post to TikTok</Pill>
-          <Pill variant="ghost" disabled title="Coming soon">Post to IG</Pill>
-          {canEdit && (
-            <PillLink to={withEvent('/staff/review')} variant="ghost">
-              Make another
-            </PillLink>
+          {onReopen && (
+            <Pill variant="ghost" disabled={asking} onClick={onReopen}>
+              Change the picks
+            </Pill>
           )}
         </div>
+        {share}
       </div>
     </section>
   )
 }
 
-function UsedClips({ clips }: { clips: Clip[] }) {
+function UsedClips({ video, clips }: { video: Video; clips: Clip[] }) {
+  const seconds = new Map<string, number>()
+  for (const s of video.segments) seconds.set(s.clip_id, (seconds.get(s.clip_id) ?? 0) + s.end - s.start)
   const used = clips
-    .filter((clip) => clip.used_seconds !== null)
-    .sort((a, b) => (b.used_seconds ?? 0) - (a.used_seconds ?? 0))
+    .filter((clip) => seconds.has(clip.id))
+    .sort((a, b) => seconds.get(b.id)! - seconds.get(a.id)!)
   return (
-    <section aria-labelledby="used-title" className="video-used">
-      <h2 id="used-title" className="display display-m">
-        Clips in this video <span className="muted">({used.length})</span>
-      </h2>
+    <details className="video-used">
+      <summary>Clips in this video ({used.length})</summary>
       {used.length === 0 ? (
         <p className="muted">No clip is listed for this video.</p>
       ) : (
@@ -165,11 +208,11 @@ function UsedClips({ clips }: { clips: Clip[] }) {
                 <strong title={clip.name}>{clip.name}</strong>
                 <span className="muted">From {clip.from}</span>
               </span>
-              <span className="chip chip-violet">{clip.used_seconds?.toFixed(1)} s</span>
+              <span className="chip chip-violet">{seconds.get(clip.id)!.toFixed(1)} s</span>
             </li>
           ))}
         </ul>
       )}
-    </section>
+    </details>
   )
 }

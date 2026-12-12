@@ -51,7 +51,7 @@ class Stubs:
             for i in range(min(count, self.moments))
         ]
 
-    def plan(self, event, music, analyses, moment) -> EditPlan:
+    def plan(self, event, music, analyses, moment, beats_per_cut=None) -> EditPlan:
         segment = Segment(
             clip_id=event.clips[0].id,
             contributor="c",

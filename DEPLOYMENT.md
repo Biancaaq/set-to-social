@@ -2,6 +2,8 @@
 
 The existing [Web CI and Cloudflare Pages](.github/workflows/web.yml) workflow checks pull requests and builds the Vite app from `frontend/`. Production deployment runs on `ciobdev/set-to-social-deploy` main only and is disabled until `CLOUDFLARE_PAGES_ENABLED=true`. No manual upload is needed after setup.
 
+Production also needs the background worker as a second service: see [Worker_deployment.md](Worker_deployment.md).
+
 ## Firebase Google sign-in
 
 1. In Firebase project `set-to-social-35616`, register a Web app and enable **Authentication → Google**.

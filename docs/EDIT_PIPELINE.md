@@ -20,7 +20,7 @@ compressed copies ─► 2 scores: quality per second, crop ┘
 | 2. Scores | `scorers.py`, `media.py` | compressed copies only |
 | 3. Moments | `moments.py` | 1 and clip coverage |
 | 4. Edit plan | `planner.py` | 1, 2, 3 |
-| 5. Render | `render.py` | edit plan, HD originals |
+| 5. Render | `render.py`, `effects.py`, `templates.py` | edit plan, HD originals |
 | Runner | `run.py` | `python -m app.pipeline.run event.json out/` |
 
 Steps 1 and 2 are the slow ones and are cached as JSON in the output folder, so swapping an angle or
@@ -134,13 +134,29 @@ and neighbors on the same camera are merged except at a drop. A video that fails
 **Transitions.** Energetic: hard cuts, with a flash, zoom or whip on a drop (in turn by drop order in the event). Calm: crossfades. No
 transition is longer than half of its shortest neighbor.
 
+**Templates.** The above is the `classic` template. `quick_cuts`, `moments`, `pulse`, `headliner` and `cinema`
+(`templates.py`) choose other transitions, beat pulses, an opening, a look and a title, and a fixed number of
+beats per cut. `EditPlan.style` names the template and holds the small edits on top: title, effect strength,
+look, and the transition of single slots. Background and sources: [TRANSITIONS_PLAN.md](TRANSITIONS_PLAN.md).
+
+```sh
+# all videos with a template
+uv run python -m app.pipeline.run event.json out --template headliner --title "Night 2"
+# change one finished video: its cuts and cameras stay
+uv run python -m app.pipeline.run event.json out --plan out/plan_1.json --intensity 0.5 --transition 3=whip
+```
+
+Transitions: `cut`, `crossfade`, `flash`, `zoom`, `whip`, `smear`, `burn`, `invert`, `dip`.
+
 ## 5. Render
 
 1. Turn cut times into output frames once, from the start of the moment: `round((t − start) × 30)`. Rounding
    each segment separately would build up drift.
 2. Per segment: seek in the HD original by time, apply rotation, HDR → SDR, drift, 30 fps, crop to 9:16,
    scale to 1080×1920. Add half-transition handles. Exact frame count.
-3. Join: hard cuts concatenated, others blended, centered on the beat.
+3. Compose frame by frame: look, effect, opening, layout, title. Only a crossfade overlaps two clips, centered on
+   the beat. Every other transition is a hard cut on the beat that builds up before it and settles after it, so it
+   needs no extra footage. Effects that flash the whole picture are kept at least 12 frames (0.4 s) apart.
 4. Sound: the reference audio for exactly that range, loudness set to −14 LUFS, short fades at both ends.
 5. H.264 with NVIDIA encoding, or CPU if unavailable. Check the result: size, fps, duration.
 

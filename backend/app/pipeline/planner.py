@@ -139,11 +139,13 @@ def build_plan(
     analyses: dict[str, ClipAnalysis],
     moment: Moment,
     surplus: int = SURPLUS_PER_SLOT,
+    beats_per_cut: int | None = None,
 ) -> EditPlan:
     """Cut points, camera per cut, transitions and caption for one moment.
 
     `candidates` lists up to `surplus` cameras for every cut-to-cut slot, so staff can pick
-    among them (see segments_from_picks).
+    among them (see segments_from_picks). `beats_per_cut` is a template's fixed pace; without
+    it the pace follows the mood and the energy.
     """
     clips = usable_clips(event, analyses)
     if not clips:
@@ -160,7 +162,9 @@ def build_plan(
     drops = _drop_indices(beats, music, moment)
     windows = [timeline_windows(c, analyses[c.id], moment.mood) for c in clips]
     crowd = _crowd(clips, windows, beats)
-    cuts = _cut_indices(len(beats) - 1, energy, crowd, drops, moment.mood)
+    cuts = _cut_indices(
+        len(beats) - 1, energy, crowd, drops, moment.mood, beats_per_cut
+    )
     spans = [(beats[a], beats[b]) for a, b in itertools.pairwise(cuts)]
     is_drop = [c in drops for c in cuts[:-1]]
     transitions = _transitions(spans, is_drop, moment.mood, music)
@@ -175,6 +179,8 @@ def build_plan(
         segments=segments,
         caption=caption(event, moment, segments, clips),
         candidates=candidates,
+        beats=beats,
+        drops=[beats[i] for i in sorted(drops)],
     )
 
 
@@ -252,6 +258,7 @@ def segments_from_picks(picks: list[Candidate]) -> list[Segment]:
                     )
                 ),
                 reasons=reasons[:MAX_REASONS],
+                slot=g[0].slot,
             )
         )
     return out
@@ -288,18 +295,25 @@ def _crowd(
 
 
 def _cut_indices(
-    last: int, energy: list[float], crowd: list[int], drops: set[int], mood: Mood
+    last: int,
+    energy: list[float],
+    crowd: list[int],
+    drops: set[int],
+    mood: Mood,
+    beats_per_cut: int | None = None,
 ) -> list[int]:
     """Beat indices of the cuts, from 0 to last. Every drop is one.
 
     Energetic: 4-beat cuts; 2-beat cuts while energy is high and enough people have footage,
     for at most FAST_RUN_BEATS and then a rest; always 2-beat in the bar before a drop and a
-    held 4-beat shot after it.
+    held 4-beat shot after it. With `beats_per_cut` every cut has that length instead.
     """
     cuts = [0]
     i = run = rest_until = 0
     while i < last:
-        if mood == "calm":
+        if beats_per_cut is not None:
+            step = beats_per_cut
+        elif mood == "calm":
             step = CALM_BEATS
         elif any(d - PRE_DROP_BEATS <= i < d for d in drops):
             step = FAST_BEATS
@@ -320,6 +334,7 @@ def _cut_indices(
                 nxt = d
             elif (
                 mood == "energetic"
+                and beats_per_cut is None
                 and i < d - PRE_DROP_BEATS < nxt
                 and d - PRE_DROP_BEATS - i >= MIN_SEGMENT_BEATS
             ):
@@ -471,6 +486,7 @@ def _segments(
                 transition=transitions[g[0]],
                 score=float(np.average([o.score for o in opts], weights=durations)),
                 reasons=_reasons(used, mood),
+                slot=g[0],
             )
         )
     return out

@@ -1,4 +1,4 @@
-import type { Clip, Dashboard, Job } from '../admin/api'
+import type { Clip, Dashboard, Draft, WorkState } from '../admin/api'
 
 export type StepId = 'upload' | 'sync' | 'select' | 'video'
 /** todo: not started. active: in progress, or the one to do now. attention: needs a look. */
@@ -45,26 +45,25 @@ export function countClips(clips: Clip[]) {
   return { total: clips.length, processing, failed, unsynced, ready: clips.length - processing - failed }
 }
 
-export type JobPhase = 'idle' | 'review' | 'picking' | 'rendering' | 'failed'
+export const activeJobs = (data: Dashboard) => data.jobs.filter((job) => job.status !== 'failed')
+export const failedJobs = (data: Dashboard) => data.jobs.filter((job) => job.status === 'failed')
 
-/**
- * Where the latest video job is. A manual or swipe job runs twice: first to find the
- * segments, then, once staff chose, to make the video.
- */
-export function jobPhase(job: Job | null): JobPhase {
-  if (!job) return 'idle'
-  if (job.status === 'review') return 'review'
-  if (job.status === 'failed') return 'failed'
-  if (job.status === 'queued' || job.status === 'running') {
-    return job.mode === 'auto' || job.planned ? 'rendering' : 'picking'
-  }
-  return 'idle'
+const unfinished = (state: WorkState) => state === 'waiting' || state === 'running'
+
+/** What the worker is doing about the drafts, in words, or null when there is nothing to say. */
+export function preparationText({ sync, preparation }: Dashboard) {
+  if (sync.state === 'running') return 'Syncing the clips…'
+  if (preparation.state === 'running') return `${preparation.stage ?? 'Preparing the drafts'}…`
+  if (unfinished(preparation.state)) return 'The drafts will be prepared on their own once all the clips are in.'
+  if (preparation.state === 'failed') return `The drafts couldn't be prepared: ${preparation.error}`
+  return null
 }
 
 /** True while something changes on its own, so the screens ask more often. */
 export function isBusy(data: Dashboard) {
-  const queued = data.job?.status === 'queued' || data.job?.status === 'running'
-  return queued || data.sync.running || data.clips.some(isProcessing)
+  const working = unfinished(data.sync.state) || unfinished(data.preparation.state)
+  const posting = data.videos.some((v) => Object.values(v.posts).some((p) => p.status === 'posting'))
+  return working || posting || activeJobs(data).length > 0 || data.clips.some(isProcessing)
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
@@ -72,8 +71,9 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 /** The state of each step, and what to do next. Sync runs by itself, so it is no step. Steps guide: none of them is ever locked. */
 export function derivePipeline(data: Dashboard): { steps: Step[]; next: NextAction } {
   const c = countClips(data.clips)
-  const { job, video } = data
-  const phase = jobPhase(job)
+  const { drafts, videos, preparation } = data
+  const making = activeJobs(data)
+  const failed = failedJobs(data)
 
   let upload: [StepState, string]
   if (c.processing > 0) upload = ['active', `${c.ready} ready · ${c.processing} processing`]
@@ -81,16 +81,19 @@ export function derivePipeline(data: Dashboard): { steps: Step[]; next: NextActi
   else if (c.failed > 0) upload = ['attention', `${c.failed} failed`]
   else upload = ['todo', 'No clips yet']
 
+  const rendered = videos.length > 0 || making.length > 0
   let select: [StepState, string]
-  if (phase === 'review') select = ['active', 'Choose the segments']
-  else if (phase === 'picking') select = ['active', job?.stage ?? 'Finding the segments']
-  else if (phase === 'failed') select = ['attention', 'It failed']
-  else if (phase === 'rendering' || video) select = ['done', phase === 'rendering' ? 'Chosen' : 'Done']
-  else select = ['todo', data.blocked ? 'Not ready yet' : 'Not started']
+  if (drafts.length) select = [rendered ? 'done' : 'active', `${plural(drafts.length, 'draft')} ready`]
+  else if (unfinished(preparation.state)) select = ['active', preparation.stage ?? 'Preparing the drafts']
+  else if (preparation.state === 'failed') select = ['attention', 'No drafts made']
+  else if (rendered) select = ['done', 'Done']
+  else select = ['todo', data.blocked ? 'Not ready yet' : 'No drafts']
 
   let final: [StepState, string]
-  if (phase === 'rendering') final = ['active', job?.stage ?? 'Waiting to start']
-  else if (video) final = ['done', `${Math.round(video.seconds)} s video`]
+  if (making.length > 1) final = ['active', `${making.length} videos being made`]
+  else if (making.length) final = ['active', making[0].stage ?? 'Waiting to start']
+  else if (failed.length) final = ['attention', `${failed.length} failed`]
+  else if (videos.length) final = ['done', plural(videos.length, 'video')]
   else final = ['todo', 'No video yet']
 
   const steps: Step[] = (
@@ -101,7 +104,7 @@ export function derivePipeline(data: Dashboard): { steps: Step[]; next: NextActi
     ] as [StepId, [StepState, string]][]
   ).map(([id, [state, summary]]) => ({ id, label: LABELS[id], path: STEP_PATHS[id], state, summary }))
 
-  const next = nextAction(data, phase, c)
+  const next = nextAction(data, c)
   // With nothing running, the step to do now is the active one.
   const target = steps.find((s) => s.id === next.step)
   const settled = steps.every((s) => s.state !== 'active')
@@ -109,30 +112,37 @@ export function derivePipeline(data: Dashboard): { steps: Step[]; next: NextActi
   return { steps, next }
 }
 
-function nextAction(data: Dashboard, phase: JobPhase, c: ReturnType<typeof countClips>): NextAction {
+function nextAction(data: Dashboard, c: ReturnType<typeof countClips>): NextAction {
   const go = (step: StepId, label: string, text: string): NextAction => ({ step, path: STEP_PATHS[step], label, text })
-  if (phase === 'failed') return go('select', 'Choose again', 'The last video could not be made.')
-  if (phase === 'review') return go('select', 'Choose the segments', 'The segments are ready. Pick the ones that go in.')
-  if (phase === 'picking') return go('select', 'See how it is going', 'The segments are being found.')
-  if (phase === 'rendering') return go('video', 'Watch the progress', 'The video is being made.')
+  const { drafts, videos, preparation } = data
+  if (failedJobs(data).length) return go('video', 'See what happened', 'A video could not be made.')
+  if (activeJobs(data).length) return go('video', 'Watch the progress', 'A video is being made.')
+  if (drafts.length && !videos.length) {
+    return go('select', 'Choose the segments', 'The drafts are ready. Change the picks, or render one as it is.')
+  }
+  if (videos.length) return go('video', 'Watch the videos', 'Ready to watch. You can also render another draft.')
 
   if (c.ready === 0) {
     return c.processing > 0
       ? go('upload', 'See the clips', 'Your clips are being processed.')
       : go('upload', 'Upload footage', 'There are no clips yet. Add some videos.')
   }
-  if (!data.video) {
-    return data.blocked
-      ? go('upload', 'Add more footage', data.blocked)
-      : go('select', 'Choose the segments', 'Swipe, pick from a list, or let it choose.')
-  }
-  return go('video', 'Watch the video', 'It is ready. You can also make another.')
+  if (unfinished(preparation.state)) return go('select', 'See how it is going', 'The drafts are being prepared.')
+  if (preparation.state === 'failed') return go('select', 'See why', "The drafts couldn't be prepared.")
+  if (data.blocked) return go('upload', 'Add more footage', data.blocked)
+  return go('select', 'See the drafts', 'There are no drafts now. New footage brings new ones.')
 }
 
 /** 1:05 for 65 seconds. */
 export function formatLength(seconds: number) {
   const s = Math.round(seconds)
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+/** What tells one draft from another. */
+export function describeDraft(draft: Draft) {
+  const chosen = draft.kept ? ` · ${draft.kept} of ${draft.slots} slots chosen` : ''
+  return `${Math.round(draft.seconds)} s · ${draft.mood} · from ${formatLength(draft.at)} in the music${chosen}`
 }
 
 export const formatMB = (bytes: number) => `${(bytes / 1024 ** 2).toFixed(1)} MB`

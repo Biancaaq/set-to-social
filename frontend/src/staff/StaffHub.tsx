@@ -16,8 +16,8 @@ import { usePipeline } from './usePipeline'
 const ABOUT: Record<StepId, string> = {
   upload: 'Add videos here, or share the fan page. Each one is made smaller on the server.',
   sync: 'Lines the clips up by their sound, on its own.',
-  select: 'Swipe through the best segments, pick from a list, or let it choose for you. The clips are synced by their sound on their own.',
-  video: 'Watch the finished video, copy the caption and download it.',
+  select: 'Drafts are prepared on their own. Swipe through their shots or pick from a list, then render.',
+  video: 'Watch the finished videos, copy their captions and download them.',
 }
 
 const STATE: Record<StepState, { word: string; chip: string }> = {
@@ -33,11 +33,11 @@ export default function StaffHub() {
   return (
     <StaffShell
       title={pipeline.data?.event.name ?? 'Your event'}
-      intro="Three steps from the footage to the finished video. Each one shows where you are and what to do next."
+      intro="Three steps from the footage to the finished videos. Each one shows where you are and what to do next."
       pipeline={pipeline}
     >
       {!localDev && access.kind === 'signed-in' && <div className="card gate"><GoogleSignIn /></div>}
-      {localDev && <p className="card step-note">Local demo · No Google sign-in or production data. The video step uses a pre-made local clip.</p>}
+      {localDev && <p className="card step-note">Local app · No Google sign-in or production data. Each clip counts as its own camera, so one person can try it.</p>}
       <StaffGate pipeline={pipeline}>{(data) => <Steps data={data} />}</StaffGate>
 
       <section className="hub-sample" aria-labelledby="sample-title">
@@ -81,6 +81,7 @@ export default function StaffHub() {
 
 function Steps({ data }: { data: Dashboard }) {
   const { steps, next } = derivePipeline(data)
+  const video = data.videos.at(0)
   return (
     <>
       <section className="card hub-next" aria-labelledby="next-title">
@@ -114,16 +115,16 @@ function Steps({ data }: { data: Dashboard }) {
         ))}
       </ol>
 
-      {data.video && (
+      {video && (
         <section className="card hub-video" aria-labelledby="hub-video-title">
-          <video src={videoUrl(data.video.id)} controls playsInline preload="metadata" />
+          <video src={videoUrl(video.id)} controls playsInline preload="metadata" />
           <div className="hub-video-info">
             <h2 id="hub-video-title" className="display display-m">
-              The video
+              Latest video
             </h2>
             <p className="muted">
-              {formatLength(data.video.seconds)} · {data.video.mood} · made{' '}
-              {new Date(data.video.created_at).toLocaleString()}
+              {formatLength(video.seconds)} · {video.mood} · made{' '}
+              {new Date(video.created_at).toLocaleString()}
             </p>
             <PillLink to={withEvent('/staff/video')} variant="ghost" size="sm">
               Caption and download

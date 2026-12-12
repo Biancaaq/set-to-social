@@ -38,7 +38,7 @@ export default function Footage() {
   return (
     <StaffShell
       title="Upload"
-      intro="Add clips here, or share the fan page. Each clip is made smaller on the server, then synced with the others on its own."
+      intro="Add clips here, or share the fan page. Each clip is made smaller on the server, then synced with the others and put into drafts on its own."
       pipeline={pipeline}
       step="upload"
     >
@@ -111,7 +111,7 @@ function ClipCard({ clip }: { clip: Clip }) {
         <span className="footage-chips">
           <span className={`chip ${status.chip}`}>{status.label}</span>
           {clip.used_seconds !== null && (
-            <span className="chip chip-violet">In the video: {clip.used_seconds.toFixed(1)} s</span>
+            <span className="chip chip-violet">In the latest video: {clip.used_seconds.toFixed(1)} s</span>
           )}
         </span>
         {clip.failure_reason && <span className="footage-why">{clip.failure_reason}</span>}

@@ -48,14 +48,14 @@ def add_clip(root: Path, cid: str, person: int, samples) -> None:
     conn.close()
 
 
-def prepare(root: Path, monkeypatch, reference_id=None):
+def prepare(root: Path, monkeypatch, reference_id=None, local=False):
     monkeypatch.setenv("SETTOSOCIAL_DATA_DIR", str(root))
     conn = db.connect(root / "app.db")
     event = conn.execute("SELECT * FROM events WHERE id = ?", (EVENT,)).fetchone()
     rows = edit.ready_clips(conn, EVENT)
     result = edit._prepare(
         event, rows, LocalStorage(root / "uploads"), root / "work", lambda _: None,
-        reference_id,
+        reference_id, local=local,
     )  # fmt: skip
     conn.close()
     return result
@@ -134,3 +134,18 @@ def test_clips_marked_synced_or_unsynced_are_still_used_for_videos(
     conn.close()
 
     assert ids == {"a1" * 16, "b2" * 16, "c3" * 16}
+
+
+def test_locally_each_clip_is_a_camera_in_the_pipeline_too(
+    tmp_path: Path, monkeypatch
+) -> None:
+    db.init(tmp_path / "app.db")
+    night = make_reference(60)
+    add_clip(tmp_path, "a1" * 16, 1, phone_copy(night, 0, 40, seed=1, snr_db=10))
+    add_clip(tmp_path, "b2" * 16, 1, phone_copy(night, 10, 30, seed=2, snr_db=10))
+
+    event, _, _ = prepare(tmp_path, monkeypatch)
+    locally, _, _ = prepare(tmp_path, monkeypatch, local=True)
+
+    assert len({c.contributor for c in event.clips}) == 1
+    assert len({c.contributor for c in locally.clips}) == 2
