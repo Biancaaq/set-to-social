@@ -36,7 +36,6 @@ from app.storage import LocalStorage
 MAX_BYTES = 2 * 1024**3
 MIN_SECONDS = 5
 MAX_SECONDS = 5 * 60
-MAX_CLIPS = 20
 CHUNK_BYTES = 8 * 1024**2
 EXTENSIONS = {".mp4", ".mov"}
 
@@ -145,7 +144,6 @@ def get_event(hashtag: str, conn: Db) -> dict:
             "max_bytes": MAX_BYTES,
             "min_seconds": MIN_SECONDS,
             "max_seconds": MAX_SECONDS,
-            "max_clips": MAX_CLIPS,
         },
     }
 
@@ -249,18 +247,6 @@ def start_upload(hashtag: str, body: StartUpload, conn: Db, request: Request) ->
         )
         clip_id, key = clip["id"], clip["storage_key"]
     else:
-        used = conn.execute(
-            """
-            SELECT COUNT(*) FROM clips
-            WHERE contributor_id = ? AND status NOT IN ('failed', 'withdrawn')
-            """,
-            (contributor_id,),
-        ).fetchone()[0]
-        if used >= MAX_CLIPS:
-            raise reject(
-                "count",
-                f"You've already sent {MAX_CLIPS} clips to this event, which is the limit.",
-            )
         clip_id = uuid.uuid4().hex
         key = f"{event['id']}/{clip_id}/original{ext}"
         store.create(key)

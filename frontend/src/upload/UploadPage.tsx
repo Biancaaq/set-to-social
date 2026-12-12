@@ -96,29 +96,20 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
   }
 
   const { limits } = event
-  const active = items.filter((i) => i.state !== 'rejected' && i.state !== 'failed').length
-  const room = limits.max_clips - active
-  const canPick = event.open && room > 0
 
   const addFiles = async (files: File[]) => {
     if (!files.length) return
 
-    const added: Item[] = files.map((file, i) => ({
+    const added: Item[] = files.map((file) => ({
       id: nextId.current++,
       file,
       seconds: null,
       sent: 0,
-      ...(i < room
-        ? { state: 'checking' as const }
-        : {
-            state: 'rejected' as const,
-            message: `You can send up to ${limits.max_clips} clips to this event.`,
-          }),
+      state: 'checking',
     }))
     setItems((list) => [...list, ...added])
 
     for (const item of added) {
-      if (item.state !== 'checking') continue
       const seconds = await readDuration(item.file)
       const problem = checkFile(item.file, seconds, limits)
       update(item.id, problem ? { state: 'rejected', message: problem } : { state: 'queued', seconds })
@@ -156,13 +147,13 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
       )}
 
       <section className="upload-card">
-        <DropZone enabled={canPick} onDrop={addFiles}>
-          <label className={`pill pill-primary pill-lg upload-pick${canPick ? '' : ' is-disabled'}`}>
+        <DropZone enabled={event.open} onDrop={addFiles}>
+          <label className={`pill pill-primary pill-lg upload-pick${event.open ? '' : ' is-disabled'}`}>
             <input
               type="file"
               accept="video/mp4,video/quicktime,.mp4,.mov"
               multiple
-              disabled={!canPick}
+              disabled={!event.open}
               onChange={onPick}
             />
             {items.length ? 'Add more videos' : 'Choose videos'}
@@ -170,7 +161,7 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
         </DropZone>
         <p className="upload-muted">
           MP4 or MOV, {limits.min_seconds} seconds to {limits.max_seconds / 60} minutes, up to{' '}
-          {formatBytes(limits.max_bytes)} each. Up to {limits.max_clips} clips.
+          {formatBytes(limits.max_bytes)} each.
         </p>
 
         {items.length > 0 && (

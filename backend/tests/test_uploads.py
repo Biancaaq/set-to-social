@@ -59,7 +59,6 @@ def test_event_info(client: TestClient) -> None:
     res = client.get("/api/events/festivalmainstage")
     assert res.status_code == 200
     assert res.json()["hashtag"] == EVENT
-    assert res.json()["limits"]["max_clips"] == 20
 
     assert client.get("/api/events/Nope").status_code == 404
 
@@ -262,17 +261,10 @@ def test_server_rejects_non_video(client: TestClient) -> None:
     assert "MP4 or MOV" in done["failure_reason"]
 
 
-def test_twenty_clips_per_fan(client: TestClient) -> None:
+def test_no_limit_on_clips_per_fan(client: TestClient) -> None:
     data = fake_mp4(10)
-    for i in range(uploads.MAX_CLIPS):
+    for i in range(50):
         assert start(client, data, filename=f"clip{i}.mp4").status_code == 201
-
-    res = start(client, data, filename="one-more.mp4")
-    assert res.status_code == 422
-    assert res.json()["detail"]["limit"] == "count"
-
-    # Another fan isn't affected.
-    assert start(client, data, device_id=OTHER_FAN).status_code == 201
 
 
 def test_wrong_token(client: TestClient) -> None:

@@ -8,7 +8,6 @@ export type EventInfo = {
     max_bytes: number
     min_seconds: number
     max_seconds: number
-    max_clips: number
   }
 }
 
