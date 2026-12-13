@@ -11,7 +11,7 @@ On the site or local dev server, open /presentation. For offline use, open index
 
 Edit the slides array in stage.js to change the story. The screen numbers are 0 for left, 1 for center and 2 for right. The room value colours the stage lights around the screen. The intermediate focus value controls how far the camera pulls back. Higher values stay closer.
 
-Run `uv run presentation/handout.py` from the repository root with Chrome installed to regenerate `output/pdf/SetToSocial.pdf`. Its opening link uses the relative path to this deck. Pass an HTTPS presentation URL as the first argument for a hosted deck.
+Run `uv run presentation/handout.py` from the repository root with Chrome installed to regenerate `docs/SetToSocial.pdf`. Its opening link uses the relative path to this deck. Pass an HTTPS presentation URL as the first argument for a hosted deck.
 
 The Festival Wrapped video is a smaller copy of a render of Beach, Please! footage. assets/site-qr.svg points to the live site. The venue stills come from concert/center.png and concert/side.png.
 

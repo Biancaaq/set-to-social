@@ -11,12 +11,12 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 os.chdir(Path(__file__).resolve().parents[1])
-target = sys.argv[1] if len(sys.argv) > 1 else "../../presentation/index.html"
+target = sys.argv[1] if len(sys.argv) > 1 else "../presentation/index.html"
 if len(sys.argv) > 1 and (
     urlsplit(target).scheme != "https" or not urlsplit(target).hostname
 ):
     raise SystemExit("Supply the full HTTPS presentation URL.")
-Path("output/pdf").mkdir(parents=True, exist_ok=True)
+Path("docs").mkdir(exist_ok=True)
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="chrome")
     page = browser.new_page(
@@ -52,7 +52,7 @@ for name, face, axes in [
     f.save(buf)
     buf.seek(0)
     fm.registerFont(TTFont(name, buf))
-out = "output/pdf/SetToSocial.pdf"
+out = "docs/SetToSocial.pdf"
 c = Canvas(out, pagesize=(595, 842))
 c.setTitle("SetToSocial | Festival production workflow")
 c.setAuthor("SetToSocial")

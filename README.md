@@ -9,7 +9,7 @@ It collects clips from fans, syncs them by sound and cuts the best angles on the
 
 [![Open the app](https://img.shields.io/badge/Open_the_app-6C5CE7?style=for-the-badge)](https://set-to-social.thrivesolution.ro)
 [![Presentation](https://img.shields.io/badge/Presentation-17161C?style=for-the-badge)](https://htmlpreview.github.io/?https://github.com/Biancaaq/set-to-social/blob/main/presentation/index.html)
-[![PDF](https://img.shields.io/badge/PDF-17161C?style=for-the-badge)](output/pdf/SetToSocial.pdf)
+[![PDF](https://img.shields.io/badge/PDF-17161C?style=for-the-badge)](docs/SetToSocial.pdf)
 
 <a href="https://set-to-social.thrivesolution.ro"><img src="docs/images/landing.webp" width="100%" alt="The SetToSocial landing page: The crowd films it. You post it tonight."></a>
 
@@ -19,7 +19,7 @@ It collects clips from fans, syncs them by sound and cuts the best angles on the
 
 <a href="https://htmlpreview.github.io/?https://github.com/Biancaaq/set-to-social/blob/main/presentation/index.html"><img src="docs/images/presentation.webp" width="100%" alt="Opening slide of the SetToSocial presentation. Click to open it."></a>
 
-Click the picture to open the interactive deck, or read the [PDF](output/pdf/SetToSocial.pdf). To present offline, open
+Click the picture to open the interactive deck, or read the [PDF](docs/SetToSocial.pdf). To present offline, open
 [`presentation/index.html`](presentation/index.html) from a clone.
 
 ## Demo video
