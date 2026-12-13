@@ -24,10 +24,7 @@ Click the picture to open the interactive deck, or read the [PDF](docs/SetToSoci
 
 ## Demo video
 
-<!-- When the demo is on YouTube, replace the line below with this, using the video's ID in both places:
-[![Watch the demo](https://img.youtube.com/vi/VIDEO_ID/maxresdefault.jpg)](https://www.youtube.com/watch?v=VIDEO_ID)
--->
-*Coming soon on YouTube.*
+[![Watch the demo](https://img.youtube.com/vi/CMoIJv2x-Ro/maxresdefault.jpg)](https://www.youtube.com/watch?v=CMoIJv2x-Ro)
 
 ## How it works
 
