@@ -9,7 +9,6 @@ export default function StaffSync() {
   return (
     <StaffShell
       title="Sync"
-      intro="Every clip placed on one timeline by its sound, on its own. Clips the sync isn't sure about wait here for you, never placed by guess."
       pipeline={pipeline}
       step="sync"
     >

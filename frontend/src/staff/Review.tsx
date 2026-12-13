@@ -1,12 +1,20 @@
 import { useContext, useState } from 'react'
 import { cancelReview, type Dashboard, finishSelection, retrySelection } from '../admin/api'
-import AdminReview, { type View } from '../admin/Review'
+import { navigate } from '../ui/navigation'
 import { Pill, PillLink } from '../ui/Pill'
+import { SegmentedTabs } from '../ui/SegmentedTabs'
 import { activeJobs, describeDraft, failedJobs, preparationText, withEvent } from './pipeline'
 import { StaffGate } from './StaffGate'
 import { StaffShell } from './StaffShell'
+import { SwipeDeck } from './SwipeDeck'
 import { canEditPipeline, StaffAccessContext } from './staffAccessContext'
 import { usePipeline, type Pipeline } from './usePipeline'
+
+type Mode = 'swipe' | 'auto'
+const MODES: { id: Mode; label: string }[] = [
+  { id: 'swipe', label: 'Swipe' },
+  { id: 'auto', label: 'Automatic' },
+]
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.')
 
@@ -16,8 +24,7 @@ export default function Select() {
   const canEdit = canEditPipeline(useContext(StaffAccessContext))
   return (
     <StaffShell
-      title="Select & Sync"
-      intro="The drafts are prepared on their own. Swipe through their shots or pick from a list, then render."
+      title="Choose"
       pipeline={pipeline}
       step="select"
     >
@@ -26,19 +33,22 @@ export default function Select() {
   )
 }
 
-type Open = { id: number; view: View }
-
 /** The draft the address names, for example after a video was reopened. */
-function openFromUrl(): Open | null {
-  const id = Number(new URLSearchParams(window.location.search).get('draft'))
-  return id ? { id, view: 'manual' } : null
-}
+const draftFromUrl = () => Number(new URLSearchParams(window.location.search).get('draft')) || null
 
 function SelectBody({ data, canEdit, pipeline }: { data: Dashboard; canEdit: boolean; pipeline: Pipeline }) {
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState('')
-  const [open, setOpen] = useState(openFromUrl)
+  const [picked, setPicked] = useState(draftFromUrl)
+  const [view, setView] = useState<Mode>('swipe')
   const { drafts } = data
+  // The deck is the screen: it opens on the first draft without a click.
+  const current = drafts.find((draft) => draft.id === picked) ?? drafts[0]
+  const done = () => {
+    setPicked(null)
+    pipeline.refresh()
+  }
+  const watch = () => navigate(withEvent('/staff/video'))
   const status = preparationText(data)
   const making = activeJobs(data).length
 
@@ -88,7 +98,7 @@ function SelectBody({ data, canEdit, pipeline }: { data: Dashboard; canEdit: boo
           {canEdit && (
             <div className="select-row">
               {job.can_retry && (
-                <Pill disabled={asking} onClick={() => ask(retrySelection(job.id).then(() => setOpen({ id: job.id, view: 'manual' })))}>
+                <Pill disabled={asking} onClick={() => ask(retrySelection(job.id).then(() => setPicked(job.id)))}>
                   Choose again
                 </Pill>
               )}
@@ -101,48 +111,45 @@ function SelectBody({ data, canEdit, pipeline }: { data: Dashboard; canEdit: boo
         </section>
       ))}
 
-      <section aria-labelledby="drafts-title" className="select-section">
-        <h2 id="drafts-title" className="display display-m">
-          Drafts <span className="muted">({drafts.length})</span>
-        </h2>
-        {drafts.length === 0 && !status && (
-          <p className="muted" role="status">
-            {data.blocked ?? 'There are no drafts now. New footage brings new ones.'}
-          </p>
-        )}
-        <div className="select-choices">
-          {drafts.map((draft, i) => (
-            <div key={draft.id} className="card select-choice">
-              <h3 className="display display-m">Draft {i + 1}</h3>
-              <p className="muted">{describeDraft(draft)}</p>
-              {canEdit && (
-                <div className="select-row">
-                  <Pill size="sm" variant="soft" aria-pressed={open?.id === draft.id && open.view === 'mix'} onClick={() => setOpen({ id: draft.id, view: 'mix' })}>
-                    Swipe
-                  </Pill>
-                  <Pill size="sm" variant="soft" aria-pressed={open?.id === draft.id && open.view === 'manual'} onClick={() => setOpen({ id: draft.id, view: 'manual' })}>
-                    Pick from a list
-                  </Pill>
-                  <Pill size="sm" disabled={asking} onClick={() => ask(finishSelection(draft.id))}>
-                    Render
-                  </Pill>
-                </div>
-              )}
-            </div>
-          ))}
+      {drafts.length === 0 && !status && (
+        <div className="select-auto card">
+          <p role="status">{data.blocked ?? 'There are no drafts now. New footage brings new ones.'}</p>
+          <PillLink to={withEvent('/staff/footage')} variant="violet">
+            Add footage
+          </PillLink>
         </div>
-      </section>
+      )}
 
-      {canEdit && open && drafts.some((draft) => draft.id === open.id) && (
-        <AdminReview
-          key={`${open.id}-${open.view}`}
-          renderId={open.id}
-          initialView={open.view}
-          onFinished={() => {
-            setOpen(null)
-            pipeline.refresh()
-          }}
-        />
+      {current && (
+        <div className="select-toolbar">
+          {drafts.length > 1 && (
+            <SegmentedTabs
+              // What tells the drafts apart is there on hover.
+              tabs={drafts.map((draft, i) => ({ id: String(draft.id), label: `Draft ${i + 1}`, title: describeDraft(draft) }))}
+              value={String(current.id)}
+              onChange={(id) => setPicked(Number(id))}
+              label="Drafts"
+              idPrefix="draft"
+            />
+          )}
+          {canEdit && <SegmentedTabs tabs={MODES} value={view} onChange={setView} label="How to choose the shots" idPrefix="choose" />}
+        </div>
+      )}
+
+      {canEdit && current && (
+        <div id="draft-panel">
+          <div id="choose-panel" role="tabpanel" aria-labelledby={`choose-tab-${view}`}>
+            {view === 'swipe' && <SwipeDeck key={current.id} renderId={current.id} onRendered={watch} onDiscarded={done} />}
+            {view === 'auto' && (
+              <section className="card select-auto" aria-label="Automatic">
+                <p>Every camera is picked for you. Shots you already chose or rejected stay that way.</p>
+                <Pill disabled={asking} onClick={() => ask(finishSelection(current.id).then(watch))}>
+                  Render
+                </Pill>
+              </section>
+            )}
+          </div>
+        </div>
       )}
     </>
   )

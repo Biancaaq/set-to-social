@@ -28,7 +28,7 @@ const MENUS: Menu[] = [
         heading: 'For staff',
         items: [
           { to: '/staff/footage', title: 'Upload', text: 'Add clips and see how each one is doing.', icon: '↑' },
-          { to: '/staff/review', title: 'Select & Sync', text: 'Swipe, pick from a list, or let it choose.', icon: '⇆' },
+          { to: '/staff/review', title: 'Choose', text: 'Swipe through the shots, or let it choose.', icon: '⇆' },
           { to: '/staff/video', title: 'Video', text: 'Watch it, copy the caption, download it.', icon: '▶' },
           { to: '/staff', title: 'Organizer access', text: 'Sign in to run your event.', icon: '◉' },
         ],
@@ -137,7 +137,7 @@ export function SiteHeader() {
             Try it
           </Link>
           <Link to="/staff/review" className="site-nav-link">
-            Select
+            Choose
           </Link>
 
           {open !== null && (

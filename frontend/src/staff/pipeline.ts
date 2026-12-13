@@ -22,7 +22,7 @@ export const STEP_PATHS: Record<StepId, string> = {
   video: '/staff/video',
 }
 
-const LABELS: Record<StepId, string> = { upload: 'Upload', sync: 'Sync', select: 'Select & Sync', video: 'Video' }
+const LABELS: Record<StepId, string> = { upload: 'Upload', sync: 'Sync', select: 'Choose', video: 'Video' }
 
 /** The event the address names, or '' when usePipeline still has to pick one. */
 export const eventFromUrl = () => new URLSearchParams(window.location.search).get('event') ?? ''

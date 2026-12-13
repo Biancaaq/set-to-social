@@ -1,0 +1,212 @@
+/* A phone showing a TikTok post. Everything inside scales with the phone's width (cqw). */
+
+.phone {
+  container-type: inline-size;
+  flex: none;
+  width: clamp(15rem, calc((100svh - 12rem) * 0.47), 20rem);
+  max-width: 100%;
+}
+
+.phone-screen {
+  border: 2.5cqw solid #26262c;
+  border-radius: 13cqw;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.18),
+    0 30px 60px rgb(0 0 0 / 0.5);
+}
+
+.phone svg {
+  fill: currentColor;
+}
+
+.phone-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 11cqw;
+  padding: 0 6cqw;
+  font-size: 3.8cqw;
+  font-weight: 700;
+}
+
+.phone-island {
+  width: 24cqw;
+  height: 6.5cqw;
+  border-radius: 999px;
+  background: #101014;
+}
+
+.phone-status svg {
+  width: 13cqw;
+}
+
+.phone-feed {
+  position: relative;
+  aspect-ratio: 9 / 16;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
+}
+
+.phone-feed video,
+.phone-play {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.phone-feed video {
+  object-fit: contain;
+}
+
+.phone-play {
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: rgb(255 255 255 / 0.85);
+  font-size: 16cqw;
+  cursor: pointer;
+}
+
+.phone-play:focus-visible {
+  outline: 2px solid var(--violet-hi);
+  outline-offset: -4px;
+}
+
+.phone-tabs {
+  position: absolute;
+  inset: 3cqw 0 auto;
+  display: flex;
+  justify-content: center;
+  gap: 5cqw;
+  margin: 0;
+  font-size: 4.4cqw;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.phone-tabs span {
+  opacity: 0.6;
+}
+
+.phone-tabs strong {
+  border-bottom: 2px solid #fff;
+  padding-bottom: 1cqw;
+}
+
+.phone-sound {
+  position: absolute;
+  top: 13cqw;
+  left: 3.5cqw;
+  padding: 1.5cqw 3cqw;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font: 600 max(0.7rem, 3.6cqw) var(--body);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.phone-rail {
+  position: absolute;
+  right: 3cqw;
+  bottom: 6cqw;
+  display: grid;
+  justify-items: center;
+  gap: 6cqw;
+  pointer-events: none;
+}
+
+.phone-rail svg {
+  width: 9cqw;
+  height: 9cqw;
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.5));
+}
+
+.phone-disc {
+  box-sizing: border-box;
+  width: 11cqw;
+  height: 11cqw;
+  border: 3cqw solid #16161a;
+  border-radius: 50%;
+  background: var(--violet-hi);
+}
+
+.phone-caption {
+  position: absolute;
+  inset: auto 18cqw 6cqw 4cqw;
+  display: grid;
+  gap: 1.5cqw;
+  font-size: 3.8cqw;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+.phone-caption p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+
+.staff .phone-seek {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 4cqw;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.phone-seek::-webkit-slider-runnable-track {
+  height: 2px;
+  background: rgb(255 255 255 / 0.35);
+}
+
+.phone-seek::-webkit-slider-thumb {
+  appearance: none;
+  width: 3cqw;
+  height: 3cqw;
+  margin-top: calc(1px - 1.5cqw);
+  border-radius: 50%;
+  background: #fff;
+}
+
+.phone-seek::-moz-range-track {
+  height: 2px;
+  background: rgb(255 255 255 / 0.35);
+}
+
+.phone-seek::-moz-range-thumb {
+  width: 3cqw;
+  height: 3cqw;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+}
+
+/* Below the video, so the rounded corners don't cut into it. */
+.phone-chin {
+  display: grid;
+  place-items: center;
+  height: 8cqw;
+}
+
+.phone-chin::before {
+  content: '';
+  width: 32cqw;
+  height: 1.2cqw;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.5);
+}

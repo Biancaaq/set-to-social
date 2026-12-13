@@ -27,7 +27,7 @@ export default function Overview() {
     return () => { controller.abort(); window.clearTimeout(timer) }
   }, [signedIn])
 
-  return <StaffShell title="Live overview" intro="Upload and finished video counts for open events." scope="project">
+  return <StaffShell title="Live overview" scope="project">
     {access.kind === 'loading' && <p role="status">Checking your account…</p>}
     {access.kind !== 'loading' && !signedIn && (
       <div className="card gate">

@@ -8,24 +8,11 @@ import { ClipArt } from '../ui/ClipArt'
 import { Pill, PillLink } from '../ui/Pill'
 import { Reveal } from '../ui/Reveal'
 import { Link } from '../ui/router'
-import { derivePipeline, formatLength, type StepId, type StepState, withEvent } from './pipeline'
+import { PhonePreview } from './PhonePreview'
+import { derivePipeline, withEvent } from './pipeline'
 import { StaffGate } from './StaffGate'
 import { StaffShell } from './StaffShell'
 import { usePipeline } from './usePipeline'
-
-const ABOUT: Record<StepId, string> = {
-  upload: 'Add videos here, or share the fan page. Each one is made smaller on the server.',
-  sync: 'Lines the clips up by their sound, on its own.',
-  select: 'Drafts are prepared on their own. Swipe through their shots or pick from a list, then render.',
-  video: 'Watch the finished videos, copy their captions and download them.',
-}
-
-const STATE: Record<StepState, { word: string; chip: string }> = {
-  todo: { word: 'To do', chip: 'chip-muted' },
-  active: { word: 'Now', chip: 'chip-violet' },
-  done: { word: 'Done', chip: '' },
-  attention: { word: 'Needs a look', chip: 'chip-coral' },
-}
 
 export default function StaffHub() {
   const pipeline = usePipeline()
@@ -33,27 +20,23 @@ export default function StaffHub() {
   return (
     <StaffShell
       title={pipeline.data?.event.name ?? 'Your event'}
-      intro="Three steps from the footage to the finished videos. Each one shows where you are and what to do next."
       pipeline={pipeline}
     >
       {!localDev && access.kind === 'signed-in' && <div className="card gate"><GoogleSignIn /></div>}
-      {localDev && <p className="card step-note">Local app · No Google sign-in or production data. Each clip counts as its own camera, so one person can try it.</p>}
       <StaffGate pipeline={pipeline}>{(data) => <>
-        <Steps data={data} />
-        <section className="card hub-next" aria-labelledby="hub-wrapped-title">
+        <Overview data={data} />
+        <section className="card step-note" aria-labelledby="hub-wrapped-title">
           <div>
-            <h2 className="display display-m" id="hub-wrapped-title">Festival Wrapped</h2>
+            <h2 className="hub-wrapped-title" id="hub-wrapped-title">Festival Wrapped</h2>
             <p className="muted">Set when the festival-wide recap closes for uploads.</p>
           </div>
-          <PillLink to={withEvent('/staff/wrapped', data.event.hashtag)} variant="violet">Manage Wrapped</PillLink>
+          <PillLink to={withEvent('/staff/wrapped', data.event.hashtag)} variant="ghost" size="sm">Manage Wrapped</PillLink>
         </section>
       </>}</StaffGate>
+      {localDev && <p className="muted hub-local">Local app: no Google sign-in or production data.</p>}
 
-      <section className="hub-sample" aria-labelledby="sample-title">
-        <h2 id="sample-title" className="display display-m">
-          Sample data
-        </h2>
-        <p className="muted">These are examples, not your event. They aren't connected to anything yet.</p>
+      <details className="hub-sample">
+        <summary>Sample data (not your event)</summary>
         <div className="hub-grid">
           <Reveal className="card hub-setlist">
             <h3 className="display display-m">Setlist</h3>
@@ -83,65 +66,24 @@ export default function StaffHub() {
 
           <CodeCheck />
         </div>
-      </section>
+      </details>
     </StaffShell>
   )
 }
 
-function Steps({ data }: { data: Dashboard }) {
-  const { steps, next } = derivePipeline(data)
+function Overview({ data }: { data: Dashboard }) {
+  const { next } = derivePipeline(data)
   const video = data.videos.at(0)
   return (
-    <>
-      <section className="card hub-next" aria-labelledby="next-title">
-        <div>
-          <p className="eyebrow" id="next-title">
-            Next
-          </p>
-          <p className="hub-next-text">{next.text}</p>
-        </div>
+    <section className="video-stage" aria-label="Where the event is">
+      {video && <PhonePreview src={videoUrl(video.id)} account={data.event.hashtag} caption={video.caption} />}
+      <div className="hub-next">
+        <p className="hub-next-text">{next.text}</p>
         <PillLink to={withEvent(next.path)} variant="violet">
           {next.label}
         </PillLink>
-      </section>
-
-      <ol className="hub-steps" aria-label="The three steps">
-        {steps.map((step, i) => (
-          <li key={step.id} className={`card hub-step is-${step.state}`}>
-            <span className="hub-step-top">
-              <span className="display hub-step-n" aria-hidden>
-                {i + 1}
-              </span>
-              <span className={`chip ${STATE[step.state].chip}`}>{STATE[step.state].word}</span>
-            </span>
-            <h2 className="display display-m">{step.label}</h2>
-            <p className="hub-step-count">{step.summary}</p>
-            <p className="muted">{ABOUT[step.id]}</p>
-            <PillLink to={withEvent(step.path)} variant="ghost" size="sm" aria-label={`Open ${step.label}`}>
-              Open
-            </PillLink>
-          </li>
-        ))}
-      </ol>
-
-      {video && (
-        <section className="card hub-video" aria-labelledby="hub-video-title">
-          <video src={videoUrl(video.id)} controls playsInline preload="metadata" />
-          <div className="hub-video-info">
-            <h2 id="hub-video-title" className="display display-m">
-              Latest video
-            </h2>
-            <p className="muted">
-              {formatLength(video.seconds)} · {video.mood} · made{' '}
-              {new Date(video.created_at).toLocaleString()}
-            </p>
-            <PillLink to={withEvent('/staff/video')} variant="ghost" size="sm">
-              Caption and download
-            </PillLink>
-          </div>
-        </section>
-      )}
-    </>
+      </div>
+    </section>
   )
 }
 

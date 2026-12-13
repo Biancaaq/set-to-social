@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { type Clip, previewUrl } from '../admin/api'
+import { type Clip, type Dashboard, previewUrl } from '../admin/api'
+import { PillLink } from '../ui/Pill'
 import { SegmentedTabs } from '../ui/SegmentedTabs'
 import UploadPage from '../upload/UploadPage'
-import { countClips, formatLength, formatMB, isProcessing, needsLook } from './pipeline'
+import { countClips, formatLength, isProcessing, needsLook, preparationText, withEvent } from './pipeline'
 import { StaffGate } from './StaffGate'
 import { StaffShell } from './StaffShell'
 import { usePipeline } from './usePipeline'
@@ -38,13 +39,13 @@ export default function Footage() {
   return (
     <StaffShell
       title="Upload"
-      intro="Add clips here, or share the fan page. Each clip is made smaller on the server, then synced with the others and put into drafts on its own."
       pipeline={pipeline}
       step="upload"
     >
       <StaffGate pipeline={pipeline}>
         {(data) => (
           <>
+            <Onward data={data} />
             <div className="footage-upload">
               <UploadPage key={data.event.hashtag} hashtag={data.event.hashtag} embedded onClipSent={pipeline.refresh} />
               <p className="muted">
@@ -59,18 +60,40 @@ export default function Footage() {
   )
 }
 
+/** Where uploading leads: a button as soon as there is something to choose or watch. */
+function Onward({ data }: { data: Dashboard }) {
+  const to = data.drafts.length ? '/staff/review' : data.videos.length ? '/staff/video' : null
+  const status = preparationText(data) ?? (data.clips.length ? data.blocked : null)
+  if (!to && !status) return null
+  return (
+    <div className="staff-onward">
+      {to ? (
+        <PillLink to={withEvent(to)} variant="violet" size="lg">
+          {data.drafts.length ? 'Choose shots →' : 'Watch the video →'}
+        </PillLink>
+      ) : (
+        <p className="card" role="status">
+          {status}
+        </p>
+      )}
+    </div>
+  )
+}
+
 function ClipList({ clips }: { clips: Clip[] }) {
   const [filter, setFilter] = useState<Filter>('all')
   const counts = countClips(clips)
-  const shown = clips.filter((clip) => matches(clip, filter))
+  // Filters are only worth showing while some clip is processing or has failed.
+  const filtering = counts.processing > 0 || counts.failed > 0
+  const shown = filtering ? clips.filter((clip) => matches(clip, filter)) : clips
 
   return (
     <section aria-labelledby="clips-title" className="footage-clips">
       <h2 id="clips-title" className="display display-m">
         Clips <span className="muted">({counts.total})</span>
       </h2>
-      <SegmentedTabs tabs={FILTERS} value={filter} onChange={setFilter} label="Filter clips" idPrefix="footage" />
-      <div id="footage-panel" role="tabpanel" aria-labelledby={`footage-tab-${filter}`}>
+      {filtering && <SegmentedTabs tabs={FILTERS} value={filter} onChange={setFilter} label="Filter clips" idPrefix="footage" />}
+      <div id="footage-panel" role={filtering ? 'tabpanel' : undefined} aria-labelledby={filtering ? `footage-tab-${filter}` : undefined}>
         {shown.length === 0 ? (
           <p className="muted footage-empty">{EMPTY[filter]}</p>
         ) : (
@@ -105,11 +128,10 @@ function ClipCard({ clip }: { clip: Clip }) {
         <strong title={clip.name}>{clip.name}</strong>
         <span className="muted">
           From {clip.from}
-          {clip.duration_s !== null && ` · ${formatLength(clip.duration_s)}`} · {formatMB(clip.size)}
+          {clip.duration_s !== null && ` · ${formatLength(clip.duration_s)}`}
         </span>
-        <span className="muted">{new Date(clip.created_at).toLocaleString()}</span>
         <span className="footage-chips">
-          <span className={`chip ${status.chip}`}>{status.label}</span>
+          {status.label !== 'Ready' && <span className={`chip ${status.chip}`}>{status.label}</span>}
           {clip.used_seconds !== null && (
             <span className="chip chip-violet">In the latest video: {clip.used_seconds.toFixed(1)} s</span>
           )}

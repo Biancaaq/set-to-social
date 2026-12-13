@@ -21,7 +21,7 @@ const endpoint = '/api/admin/instagram'
 export default function SubmissionsPage() {
   const access = useContext(StaffAccessContext)
   return (
-    <StaffShell title="Submissions" intro="Track Instagram Story mentions and see who has confirmed their invitation.">
+    <StaffShell title="Submissions">
       {access.kind === 'loading' && <p role="status">Checking your Google account.</p>}
       {access.kind === 'error' && <section className="card submission-card">
         <p role="alert">{access.message}</p><GoogleSignIn />
