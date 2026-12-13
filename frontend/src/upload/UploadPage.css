@@ -502,3 +502,7 @@
   background: var(--surface-2);
 }
 .video-wrapped-panel .pill { max-width: 100%; white-space: normal; text-align: center; }
+
+.upload-sent-action { list-style: none; }
+.upload-sent-action::-webkit-details-marker { display: none; }
+.upload-complete .upload-sent-explainer { margin-top: .65rem; }

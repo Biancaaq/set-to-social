@@ -286,11 +286,11 @@ export default function UploadPage({ hashtag, embedded = false, staffAccount, on
             {wrappedUrl && <PillLink to={wrappedUrl} size="sm" variant="ghost">Open my Wrapped</PillLink>}
             {openingLibrary && <Pill type="button" variant="ghost" size="sm" onClick={() => setStayHere(true)}>Stay here</Pill>}
           </div>}
-          {!embedded && localDev && <div>
-            <PillLink to={`/staff/footage?event=${encodeURIComponent(event.hashtag)}`} size="sm">Open event footage</PillLink>
-          </div>}
           {!embedded && <details className="upload-sent-list">
-            <summary>Compare uploaded clips</summary>
+            <summary className={localDev ? 'pill pill-primary pill-sm upload-sent-action' : undefined}>
+              {localDev ? 'View my uploaded clips' : 'Compare uploaded clips'}
+            </summary>
+            {localDev && <p className="upload-muted upload-sent-explainer">Only clips sent from this page are shown in local preview.</p>}
             {items.filter(item => item.state === 'done').map(item =>
               <SentClip key={item.id} item={item} />)}
           </details>}
