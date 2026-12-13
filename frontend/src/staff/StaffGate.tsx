@@ -42,7 +42,7 @@ export function StaffGate({
     return (
       <section className="card gate">
         <p>This screen is for staff admins and owners.</p>
-        <PillLink to="/admin" variant="ghost" size="sm">Open read-only live overview</PillLink>
+        <PillLink to="/staff/overview" variant="ghost" size="sm">Open read-only live overview</PillLink>
       </section>
     )
   }

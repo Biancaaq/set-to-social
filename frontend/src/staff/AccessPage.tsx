@@ -20,7 +20,7 @@ export default function AccessPage() {
         : <section className="card access-card">
             <h2>This page is for project owners</h2>
             <p>Your account can still open the live dashboard.</p>
-            <Link to="/admin">Go to live dashboard</Link>
+            <Link to="/staff/overview">Go to live overview</Link>
           </section>)}
     </StaffShell>
   )

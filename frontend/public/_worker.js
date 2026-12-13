@@ -83,7 +83,8 @@ export default {
     if (path !== '/api' && !path.startsWith('/api/')) return env.ASSETS.fetch(request)
     if (url.origin !== 'https://set-to-social.thrivesolution.ro') return reject(404)
     const route = request.method + ' ' + path
-    const backendAdmin = backendAdminRoutes.some(pattern => pattern.test(route))
+    const backendAdmin = backendAdminRoutes.some(pattern => pattern.test(route)) ||
+      (/^PUT \/api\/admin\/events\/[a-zA-Z0-9_-]+$/.test(route) && url.searchParams.get('view') === 'wrapped')
     if (!publicRoutes.has(route)) {
       const visitorUpload = visitorUploadRoutes.some(pattern => pattern.test(route))
       if (!visitorUpload && !backendAdmin && !teamRoutes.some(pattern => pattern.test(route))) return reject(404)

@@ -57,7 +57,7 @@ def test_rankings_use_latest_alignment_and_unique_accounts():
 def test_schedule_worker_and_private_recap(staff, monkeypatch):
     end = "2040-06-02T03:00"
     response = staff.put(
-        f"/api/admin/events/{EVENT}/wrapped",
+        f"/api/admin/events/{EVENT}?view=wrapped",
         json={
             "ends_at": end,
             "timezone": "Europe/Bucharest",
@@ -99,7 +99,7 @@ def test_schedule_worker_and_private_recap(staff, monkeypatch):
     with db.connect(app.state.db_path) as conn:
         conn.execute("UPDATE music_scans SET due = 0 WHERE key != 'b'")
     worker.tick()
-    endpoint = f"/api/events/{EVENT}/wrapped"
+    endpoint = f"/api/events/me/clips?wrapped_event={EVENT}"
     response = staff.get(endpoint, headers={"Authorization": "Bearer test-fan"})
     assert response.headers["cache-control"] == "private, no-store"
     assert response.json()["artists"] == [{"name": "Artist", "value": 16}]

@@ -18,11 +18,11 @@ test('Wrapped forwards fan and staff credentials only on their matching routes',
     assert.equal(opts.headers.get('Cookie'), organizer ? staff : null)
     return Response.json({ ok: true })
   })
-  assert.equal((await send('/api/events/FestivalMainStage/wrapped', 'GET',
+  assert.equal((await send('/api/events/me/clips?wrapped_event=FestivalMainStage', 'GET',
     { Authorization: authorization, Cookie: staff })).status, 200)
-  assert.equal((await send('/api/admin/events/FestivalMainStage/wrapped', 'PUT',
+  assert.equal((await send('/api/admin/events/FestivalMainStage?view=wrapped', 'PUT',
     { Origin: site, Cookie: staff, 'Content-Type': 'application/json' }, '{}')).status, 200)
-  assert.equal((await send('/api/events/FestivalMainStage/wrapped', 'PUT')).status, 404)
+  assert.equal((await send('/api/admin/events/FestivalMainStage', 'PUT')).status, 404)
 })
 
 test('event and upload start reach the private origin with the Firebase bearer forwarded only to the backend', async (t) => {
