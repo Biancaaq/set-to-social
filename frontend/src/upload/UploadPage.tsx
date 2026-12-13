@@ -170,12 +170,19 @@ export default function UploadPage({ hashtag, embedded = false, staffAccount, on
     ...(emailReady ? [] : ['verify your email']),
   ]
   const selectedCount = items.filter(item => item.state === 'selected').length
-  const visibleItems = embedded ? items.filter(item => item.state !== 'done') : items
-  const failedCount = embedded ? visibleItems.filter(item => item.state === 'failed').length : 0
+  const visibleItems = items.filter(item => item.state !== 'done')
+  const failedCount = visibleItems.filter(item => item.state === 'failed').length
+  const completed = sentCount > 0 && visibleItems.length === 0
   const checking = items.some(item => item.state === 'checking')
   const uploading = items.some(item => ['queued', 'uploading', 'reconnecting', 'offline'].includes(item.state))
-  const showDetails = !embedded || selectedCount > 0 || uploading || failedCount > 0 || confirming
+  const showDetails = (!embedded && !completed) || selectedCount > 0 || uploading || failedCount > 0 || confirming
   const canSend = event.open && selectedCount > 0 && !checking && !uploading && !confirming && missing.length === 0
+
+  const activeTransfer = items.find(item => ['uploading', 'reconnecting', 'offline'].includes(item.state))
+  const transferTitle = activeTransfer?.state === 'offline' ? 'Waiting for an internet connection'
+    : activeTransfer?.state === 'reconnecting' ? 'Reconnecting to resume upload'
+      : activeTransfer?.state === 'uploading' ? 'Uploading videos' : 'Starting upload'
+  const uploadLabel = `${quickConfirm ? 'Confirm & upload' : 'Upload'} ${selectedCount} ${selectedCount === 1 ? 'video' : 'videos'}`
 
   async function sendSelected() {
     if (!canSend || !detailsForm.current?.reportValidity() || !event) return
@@ -267,6 +274,27 @@ export default function UploadPage({ hashtag, embedded = false, staffAccount, on
       )}
 
       <section className="upload-card upload-flow" aria-label="Submit footage">
+        {sentCount > 0 && <section className={embedded ? 'staff-upload-receipt' : 'upload-complete'} aria-label="Upload receipt">
+          <div role="status">
+            <h2>{sentCount === 1 ? '1 clip uploaded' : `${sentCount} clips uploaded`}</h2>
+            <p>{embedded ? 'Track processing and play previews in the event footage list.'
+              : openingLibrary ? `Opening ${wrappedUrl ? 'your Wrapped' : 'My videos'} in five seconds.`
+                : 'Your clips were received. You do not need to upload them again.'}</p>
+          </div>
+          {canOpenLibrary && <div className="upload-email-actions">
+            <PillLink to="/my-videos" size="sm">View my videos</PillLink>
+            {wrappedUrl && <PillLink to={wrappedUrl} size="sm">Open my Wrapped</PillLink>}
+            {openingLibrary && <Pill type="button" variant="ghost" size="sm" onClick={() => setStayHere(true)}>Stay here</Pill>}
+          </div>}
+          {!embedded && localDev && <div>
+            <PillLink to={`/staff/footage?event=${encodeURIComponent(event.hashtag)}`} size="sm">Open event footage</PillLink>
+          </div>}
+          {!embedded && <details className="upload-sent-list">
+            <summary>Compare uploaded clips</summary>
+            {items.filter(item => item.state === 'done').map(item =>
+              <SentClip key={item.id} item={item} />)}
+          </details>}
+        </section>}
         <section className="upload-stage">
           {embedded ? (
             <header className="staff-upload-heading">
@@ -284,7 +312,7 @@ export default function UploadPage({ hashtag, embedded = false, staffAccount, on
                 disabled={!event.open}
                 onChange={onPick}
               />
-              {visibleItems.length || (embedded && sentCount > 0) ? 'Add more videos' : 'Choose videos'}
+              {items.length > 0 ? 'Add more videos' : 'Choose videos'}
             </label>
           </DropZone>
           <p className="upload-muted upload-format-note">
@@ -296,7 +324,7 @@ export default function UploadPage({ hashtag, embedded = false, staffAccount, on
               {visibleItems.map(item => (
                 <FileRow key={item.id} item={item}
                   onRemove={() => setItems(list => list.filter(entry => entry.id !== item.id))}
-                  onRetry={embedded && item.state === 'failed' && event.open && !uploading && !confirming
+                  onRetry={item.state === 'failed' && event.open && !uploading && !confirming
                     ? () => update(item.id, { state: 'selected', message: undefined }) : undefined} />
               ))}
             </ul>
@@ -339,45 +367,40 @@ export default function UploadPage({ hashtag, embedded = false, staffAccount, on
             <span>{event.consent.text}</span>
           </label>}
         </form>}
-        {event.open && (!embedded || selectedCount > 0 || uploading || confirming) && <section className="upload-stage upload-submit">
-          {selectedCount > 0 && missing.length > 0 && (
-            <div className="upload-auth-note" role="status">
-              <strong>Before uploading:</strong>
-              <ul>{missing.map(step => <li key={step}>{step}</li>)}</ul>
-            </div>
-          )}
-          <Pill type="button" disabled={!canSend} aria-describedby={quickConfirm ? "staff-upload-terms" : undefined} onClick={() => void sendSelected()}>
-            {embedded && uploading ? 'Uploading…' : confirming ? 'Confirming invitation…' : quickConfirm && selectedCount > 0 ? `Confirm & upload ${selectedCount} ${selectedCount === 1 ? 'video' : 'videos'}` : selectedCount === 1 ? 'Upload 1 video' : selectedCount > 1 ? 'Upload ' + selectedCount + ' videos' : 'Upload videos'}
-          </Pill>
+        {event.open && !completed && <section className="upload-stage upload-submit">
+          {confirming ? <UploadStatus active title="Confirming your Instagram invitation" />
+            : uploading ? <UploadStatus active={activeTransfer?.state !== 'offline'} title={transferTitle}
+              description="Keep this page open. If you have to leave, select the same file later to resume." />
+              : checking ? <UploadStatus active title="Checking your videos"
+                description="Checking the file type, size and duration before sending." />
+                : selectedCount > 0 && missing.length ? (
+                  <div className="upload-auth-note" role="status">
+                    <strong>Before uploading:</strong>
+                    <ul>{missing.map(step => <li key={step}>{step}</li>)}</ul>
+                  </div>
+                ) : canSend ? (
+                  <Pill type="button" aria-describedby={quickConfirm ? 'staff-upload-terms' : undefined} onClick={() => void sendSelected()}>
+                    {uploadLabel}
+                  </Pill>
+                ) : failedCount ? <UploadStatus title="Some clips did not upload"
+                  description="Use Retry next to a failed clip. Already uploaded clips will not be sent again." />
+                  : <UploadStatus title={visibleItems.length ? 'No valid videos selected' : 'Choose videos to get started'}
+                    description={visibleItems.length ? 'Check the messages by each file, then choose a supported video.' : 'Nothing is being uploaded yet.'} />}
         </section>}
-
-        {embedded && sentCount > 0 && <div className="staff-upload-receipt" role="status">
-          <strong>{sentCount === 1 ? '1 clip uploaded' : `${sentCount} clips uploaded`}</strong>
-          <p>Track processing and play previews in the event footage list.</p>
-        </div>}
-
-        {canOpenLibrary && sentCount > 0 && <section className="upload-complete">
-          <div role="status">
-            <h2>{sentCount === 1 ? '1 video uploaded' : `${sentCount} videos uploaded`}</h2>
-            <p>{openingLibrary
-              ? `Opening ${wrappedUrl ? 'your Wrapped' : 'My videos'} in five seconds.`
-              : 'Find your sent clips in My videos.'}</p>
-          </div>
-          <div className="upload-email-actions">
-            <PillLink to="/my-videos" size="sm">View my videos</PillLink>
-            {wrappedUrl && <PillLink to={wrappedUrl} size="sm">Open my Wrapped</PillLink>}
-            {openingLibrary && <Pill type="button" variant="ghost" size="sm" onClick={() => setStayHere(true)}>Stay here</Pill>}
-          </div>
-        </section>}
-
-        {uploading && (
-          <p className="upload-muted">
-            Keep this page open until your videos are sent. If it closes, open it again and
-            choose the same video: it continues where it stopped.
-          </p>
-        )}
       </section>
     </Container>
+  )
+}
+
+function UploadStatus({ title, description, active = false }: { title: string; description?: string; active?: boolean }) {
+  return (
+    <div className="upload-state" role="status">
+      {active && <span className="upload-state-spinner" aria-hidden="true" />}
+      <div>
+        <strong>{title}</strong>
+        {description && <p className="upload-muted">{description}</p>}
+      </div>
+    </div>
   )
 }
 
@@ -486,10 +509,18 @@ function FileRow({ item, onRemove, onRetry }: { item: Item; onRemove: () => void
       {(['checking', 'selected', 'rejected'].includes(item.state) || onRetry) && (
         <Pill type="button" variant="ghost" size="sm" onClick={onRemove} aria-label={'Remove ' + item.file.name}>Remove</Pill>
       )}
-      {item.state === 'done' && item.clipId && item.token && (
-        <ClipPreview file={item.file} clipId={item.clipId} token={item.token} />
-      )}
     </li>
+  )
+}
+
+
+function SentClip({ item }: { item: Item }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <details className="upload-sent-clip" onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary>{item.file.name}</summary>
+      {open && item.clipId && item.token && <ClipPreview file={item.file} clipId={item.clipId} token={item.token} />}
+    </details>
   )
 }
 
@@ -644,7 +675,9 @@ function ClipPreview({ file, clipId, token }: { file: File; clipId: string; toke
 
       {saved !== null && (
         <p className="upload-muted upload-preview-note">
-          540p at 30 fps, {saved}% smaller. The two play together; the copy starts muted.
+          540p at 30 fps. {saved > 0 ? `The copy is ${saved}% smaller.`
+            : saved < 0 ? `The copy is ${Math.abs(saved)}% larger.` : 'Both files are about the same size.'}
+          {' '}The two play together; the copy starts muted.
         </p>
       )}
     </div>

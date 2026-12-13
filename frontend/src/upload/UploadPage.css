@@ -460,3 +460,29 @@
 .upload-submit > .pill { min-height: 3rem; }
 .upload-submit .upload-auth-note ul { margin: .25rem 0 0; padding-inline-start: 1.25rem; }
 .upload-list .upload-item > .pill { margin-top: .5rem; }
+
+.upload-state {
+  display: flex;
+  align-items: flex-start;
+  gap: .65rem;
+  padding: .8rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  background: var(--surface-2);
+}
+.upload-state p { margin-top: .2rem; }
+.upload-state-spinner {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: .22rem;
+  border: 2px solid var(--line);
+  border-top-color: var(--violet-hi);
+  border-radius: 50%;
+  animation: upload-state-spin .85s linear infinite;
+}
+@keyframes upload-state-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .upload-state-spinner { animation: none; } }
+
+.upload-sent-list summary { cursor: pointer; overflow-wrap: anywhere; }
+.upload-sent-clip { margin-top: .65rem; }

@@ -71,6 +71,8 @@ function Onward({ data }: { data: Dashboard }) {
   const canWatch = !hasDraft && data.videos.length > 0
   const to = canWatch ? '/staff/video' : '/staff/review'
   const label = hasDraft ? 'Choose shots' : canWatch ? 'Watch the video' : 'Go to Choose'
+  const working = !hasDraft && !canWatch && data.worker.running && (counts.processing > 0 ||
+    data.sync.state === 'running' || data.preparation.state === 'running')
   const status = hasDraft ? 'A draft is ready to review.'
     : canWatch ? 'Your rendered video is ready.'
       : counts.processing ? 'Clips are processing. You can add more while you wait.'
@@ -79,7 +81,10 @@ function Onward({ data }: { data: Dashboard }) {
     <section className="card footage-next" aria-label="Next step">
       <div>
         <h2>Next step</h2>
-        <p className="muted" role="status">{status}</p>
+        <p className="muted footage-next-status" role="status">
+          {working && <span className="upload-state-spinner" aria-hidden="true" />}
+          <span>{status}</span>
+        </p>
       </div>
       <PillLink to={withEvent(to, data.event.hashtag)} variant="violet">
         {label}

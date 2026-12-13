@@ -984,3 +984,7 @@ a.staff-event:hover {
   opacity: .55;
   cursor: not-allowed;
 }
+
+.staff-upload-receipt h2 { margin: 0; font-size: 1rem; }
+
+.footage-next-status { display: flex; gap: .55rem; align-items: flex-start; }
