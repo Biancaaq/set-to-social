@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saint-Denis · Audience POV</title>
+<style>
+body{margin:0;background:#0a0a13;color:white;font:14px system-ui}
+nav{position:fixed;bottom:5%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;background:#100e15ed;padding:8px 10px 8px 20px;border:1px solid #fff3;border-radius:32px;width:max-content;max-width:85vw}
+button{color:white;background:#9c261d;border:none;border-radius:24px;padding:10px 18px;font:inherit;cursor:pointer}
+canvas{display:block}
+#motion{position:fixed;right:16px;top:16px;background:#100e15db;border:1px solid #fff4}
+</style>
+<button id="motion" disabled>Pause lights</button>
+<nav><span id="label">Loading Saint-Denis…</span><button id="statue">Statue</button><button id="reset">Overview</button></nav>
+<script type="importmap">
+{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}
+</script>
+<script type="module">
+import * as T from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
+import {createShow} from './lights.js'
+const label=document.querySelector('#label')
+const renderer=new T.WebGLRenderer({antialias:true})
+renderer.toneMapping=T.ACESFilmicToneMapping
+renderer.setPixelRatio(Math.min(1.5,devicePixelRatio))
+const canvas=renderer.domElement
+document.body.append(canvas)
+const scene=new T.Scene(), camera=new T.PerspectiveCamera(48,1,.05,580)
+scene.background=new T.Color(0x16162c)
+scene.environment=new T.PMREMGenerator(renderer).fromScene(new RoomEnvironment()).texture
+scene.environmentIntensity=.38
+scene.add(new T.HemisphereLight(0xffdfd5,0x443347,1))
+for(const x of [-1,1]){
+ const light=new T.PointLight(0xff4116,1700,75)
+ light.position.set(x*19,14,-37)
+ scene.add(light)
+ const rim=new T.PointLight(0xffddaa,340,36)
+ rim.position.set(x*6,17,7)
+ scene.add(rim)
+}
+const orbit=new OrbitControls(camera,canvas)
+orbit.maxPolarAngle=Math.PI*.499
+orbit.maxDistance=105
+orbit.minDistance=2
+let sky
+function draw(){
+ sky?.position.copy(camera.position)
+ renderer.render(scene,camera)
+}
+orbit.addEventListener('change',draw)
+function overview(){
+ orbit.maxPolarAngle=Math.PI*.499
+ orbit.maxDistance=105
+ camera.near=.05
+ camera.updateProjectionMatrix()
+ camera.position.set(33,24,71)
+ orbit.target.set(0,11,0)
+ orbit.update()
+ label.textContent='Drag to orbit · Select a fan for their view'
+}
+function resize(){
+ camera.aspect=innerWidth/innerHeight
+ camera.updateProjectionMatrix()
+ renderer.setSize(innerWidth,innerHeight)
+ draw()
+}
+window.onresize=resize
+resize()
+const {scene:venue}=await new GLTFLoader().loadAsync('./stade.glb').catch(e=>{
+ label.textContent='Could not load stade.glb'
+ throw e
+})
+sky=venue.getObjectByName('SunsetSky')
+sky.raycast=()=>{}
+const sunset=new T.Scene()
+const dome=sky.clone()
+dome.scale.setScalar(.05)
+sunset.add(dome)
+const generator=new T.PMREMGenerator(renderer)
+const reflection=generator.fromScene(sunset,0,.1,100)
+generator.dispose()
+venue.traverse(o=>{
+ if(o.material?.name==='Aurum'||o.material?.name==='Champagne'){
+  o.material.envMap=reflection.texture
+  o.material.envMapIntensity=1.6
+ }
+})
+scene.add(venue)
+const show=createShow(scene)
+const motion=document.querySelector('#motion')
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+let moving=!reduced.matches, elapsed=0, last=0
+function animate(now){
+ if(last && now-last<32)return
+ if(last)elapsed+=Math.min(now-last,100)*.001
+ last=now
+ show(elapsed)
+ draw()
+}
+function syncMotion(){
+ last=0
+ motion.textContent=moving?'Pause lights':'Play lights'
+ renderer.setAnimationLoop(moving&&!document.hidden?animate:null)
+}
+motion.disabled=false
+motion.onclick=()=>{moving=!moving;syncMotion()}
+reduced.onchange=()=>{moving=!reduced.matches;syncMotion()}
+document.addEventListener('visibilitychange',syncMotion)
+show(0)
+syncMotion()
+overview()
+document.querySelector('#statue').onclick=()=>{
+ orbit.maxPolarAngle=Math.PI*.95
+ camera.near=.08
+ camera.updateProjectionMatrix()
+ camera.position.set(8.7,5.1,19.5)
+ orbit.target.set(0,9.3,0)
+ orbit.update()
+ label.textContent='Golden hour'
+}
+document.querySelector('#reset').onclick=overview
+let start
+canvas.onpointerdown=e=>{start=[e.clientX,e.clientY]}
+canvas.onclick=e=>{
+ if(!start||Math.hypot(e.clientX-start[0],e.clientY-start[1])>5)return
+ const ray=new T.Raycaster()
+ ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),camera)
+ const hit=ray.intersectObject(venue)[0]
+ if(!hit?.object.isInstancedMesh)return
+ const {batch,section}=hit.object.parent.userData
+ const id=batch+'-'+hit.instanceId
+ const matrix=new T.Matrix4()
+ hit.object.getMatrixAt(hit.instanceId,matrix)
+ camera.near=1.2
+ camera.updateProjectionMatrix()
+ camera.position.set(0,0,0).applyMatrix4(matrix).applyMatrix4(hit.object.matrixWorld)
+ camera.position.y+=2.035
+ orbit.maxPolarAngle=Math.PI*.95
+ orbit.maxDistance=220
+ orbit.target.set(0,14,-36)
+ orbit.update()
+ label.textContent=(section==='floor'?'Floor':'Stand')+' · '+id
+ window.dispatchEvent(new CustomEvent('audience-pov',{detail:{id,section}}))
+}
+</script>
+</html>
+
+

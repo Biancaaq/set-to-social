@@ -15,9 +15,6 @@
   </svg>
   <header>
     <button id="home" aria-label="SetToSocial opening stage">SET<span>TO</span>SOCIAL</button>
-    <button class="round" id="full" aria-label="Toggle fullscreen" title="Fullscreen (F)">
-      <svg viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>
-    </button>
   </header>
   <main>
     <div id="world">
@@ -30,7 +27,7 @@
           <div class="poster">
             <div class="wave"></div>
             <h1>SET <span>TO</span><br>SOCIAL</h1>
-            <p>From the crowd to the feed.</p>
+            <p>Concert films from fan footage</p>
           </div>
         </div>
         <div class="screen right"><div class="poster"></div></div>
@@ -40,9 +37,11 @@
   </main>
   <div id="shade"></div>
   <footer>
-    <div class="count"><b id="number">01</b><div id="track"></div>06</div>
-    <button id="start">Start presentation <svg><use href="#arrow"/></svg></button>
+    <div class="count"><b id="number">01</b><div id="track"></div><span id="total"></span></div>
     <nav>
+      <button class="round" id="full" aria-label="Toggle fullscreen" title="Fullscreen (F)">
+        <svg viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>
+      </button>
       <button class="round" id="prev" aria-label="Previous slide"><svg><use href="#arrow"/></svg></button>
       <button class="round" id="next" aria-label="Next slide"><svg><use href="#arrow"/></svg></button>
     </nav>

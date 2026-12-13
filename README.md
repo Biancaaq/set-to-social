@@ -1,6 +1,79 @@
-# set-to-social
+<div align="center">
+
+# SetToSocial
+
+**The crowd films it. You post it tonight.**
+
+SetToSocial turns phone footage from a concert or festival into finished vertical videos the same evening.<br>
+It collects clips from fans, syncs them by sound and cuts the best angles on the beat.
+
+[![Open the app](https://img.shields.io/badge/Open_the_app-6C5CE7?style=for-the-badge)](https://set-to-social.thrivesolution.ro)
+[![Presentation](https://img.shields.io/badge/Presentation-17161C?style=for-the-badge)](https://htmlpreview.github.io/?https://github.com/Biancaaq/set-to-social/blob/main/presentation/index.html)
+[![PDF](https://img.shields.io/badge/PDF-17161C?style=for-the-badge)](output/pdf/SetToSocial.pdf)
+
+<a href="https://set-to-social.thrivesolution.ro"><img src="docs/images/landing.webp" width="100%" alt="The SetToSocial landing page: The crowd films it. You post it tonight."></a>
+
+</div>
+
+## Presentation
+
+<a href="https://htmlpreview.github.io/?https://github.com/Biancaaq/set-to-social/blob/main/presentation/index.html"><img src="docs/images/presentation.webp" width="100%" alt="Opening slide of the SetToSocial presentation. Click to open it."></a>
+
+Click the picture to open the interactive deck, or read the [PDF](output/pdf/SetToSocial.pdf). To present offline, open
+[`presentation/index.html`](presentation/index.html) from a clone.
+
+## Demo video
+
+<!-- When the demo is on YouTube, replace the line below with this, using the video's ID in both places:
+[![Watch the demo](https://img.youtube.com/vi/VIDEO_ID/maxresdefault.jpg)](https://www.youtube.com/watch?v=VIDEO_ID)
+-->
+*Coming soon on YouTube.*
+
+## How it works
+
+### 1. Fans upload, and get their own Wrapped
+
+Fans scan the event's QR code and send their clips from the browser, with no app to install. Afterwards they get a
+shareable recap of their night.
+
+<p align="center">
+  <img src="docs/images/upload.webp" width="38%" alt="The fan upload page on a phone">
+  &nbsp;&nbsp;
+  <img src="docs/images/wrapped.webp" width="38%" alt="A sample Wrapped: 7 clips, 9.4 minutes filmed, 3 songs covered">
+</p>
+
+### 2. Clips line up by sound
+
+Clips are placed on one timeline by matching their audio, and any without a confident match are left out. Staff can check
+the result and nudge a clip.
+
+<img src="docs/images/sync.webp" width="100%" alt="The Sync timeline, with two phones that filmed the same moment">
+
+### 3. Staff choose the shots
+
+Drafts arrive already cut on the beat. Swipe to keep or reject each shot, or render the suggested picks.
+
+<img src="docs/images/choose.webp" width="100%" alt="The Choose page: a swipeable shot beside the list of slots in the video">
+
+### 4. The video is ready to post
+
+Preview it as it will look in the feed, then download it, post it, or export the project to keep editing.
+
+<img src="docs/images/video.webp" width="100%" alt="The Video page: a finished vertical video in a phone preview">
+
+### 5. Relive the concert
+
+Jump to any song and switch between the phones that filmed it.
+
+<img src="docs/images/replay.webp" width="100%" alt="Concert replay in a 3D Stade de France, with numbered dots for each camera">
+
+---
+
+# Development
 
 FastAPI backend (managed by [uv](https://docs.astral.sh/uv/)) and a React + TypeScript + Vite frontend.
+More detail: [product spec](docs/SPEC.md), [edit pipeline](docs/EDIT_PIPELINE.md), [deployment](DEPLOYMENT.md),
+[background worker](Worker_deployment.md).
 
 ## Prerequisites
 

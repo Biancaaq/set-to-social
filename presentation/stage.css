@@ -1,36 +1,33 @@
 @font-face{font-family:Archivo;src:url(assets/archivo.woff2);font-weight:100 900;font-stretch:62% 125%}
 @font-face{font-family:Figtree;src:url(assets/figtree.woff2);font-weight:300 900}
 *{box-sizing:border-box}
-body{margin:0;background:#050309;color:white;font:16px Figtree,sans-serif;overflow:hidden;touch-action:manipulation}
+body{--room:#5a41e0;margin:0;background:#050309;color:white;font:16px Figtree,sans-serif;overflow:hidden;touch-action:manipulation}
 button{color:inherit;background:none;border:0;padding:0;cursor:pointer;font:inherit;transition:background .2s,transform .2s}
 button:focus-visible{outline:3px solid #fff;outline-offset:4px}
 button:active{transform:scale(.94)}
 svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 header,footer{position:fixed;left:3.3vw;right:3.3vw;display:flex;align-items:center;justify-content:space-between;z-index:2;pointer-events:none}
-header{top:4vh}
-footer{bottom:5vh;height:52px}
+header{top:1.4vh}
+footer{bottom:1.6vh}
 button,nav{pointer-events:auto}
 #home,h1,h2{font-family:Archivo,sans-serif;font-stretch:125%;font-weight:900;letter-spacing:-.045em;text-transform:uppercase}
-#home{font-size:clamp(16px,1.55vw,28px);letter-spacing:-.025em}
+#home{font-size:clamp(14px,1.2vw,24px);letter-spacing:-.025em}
 #home span{color:#9486ff;margin:0 .1em}
-.round,#start,nav,.count,#choose{display:flex;align-items:center;justify-content:center;gap:12px}
-.round{width:44px;height:44px;border-radius:50%;border:1px solid #ffffff59;background:#09061066}
+.round,nav,.count{display:flex;align-items:center;justify-content:center;gap:12px}
+.round{width:5vh;height:5vh;min-width:34px;min-height:34px;border-radius:50%;border:1px solid #ffffff59;background:#09061066}
 .round:hover{background:#ffffff33}
 #prev svg{transform:rotate(180deg)}
 #prev:disabled{opacity:.38;cursor:default}
-#start,#choose{background:#6e60ee;border-radius:99px;font-weight:700;padding:16px 25px;box-shadow:0 4px 35px #4938ce55}
-#start{position:absolute;left:50%;translate:-50%;white-space:nowrap;gap:18px}
-#start:hover,#choose:hover{background:#8073ff}
 [hidden]{display:none!important}
 .count{font-size:14px;font-weight:600;color:#ccc8d5;font-variant-numeric:tabular-nums}
 .count b{color:white}
 #track{width:clamp(50px,8vw,150px);height:3px;background:#ffffff40}
 #track:before{content:"";display:block;width:var(--progress);height:100%;background:#9586ff;transition:width .5s}
 main,#shade{position:fixed;inset:0;overflow:hidden}
-#shade{pointer-events:none;background:linear-gradient(#050309eb,transparent 23%,transparent 73%,#030207eb)}
+#shade{pointer-events:none;opacity:var(--shade,1);background:linear-gradient(#050309c0,transparent 16%,transparent 84%,#030207d0)}
 #world,#venue,#rig,#wall,.poster,article{position:absolute}
 #world{width:1600px;height:900px;top:50%;left:50%;margin:-450px -800px;transform-style:flat}
-#venue{inset:-240px -1600px;background:linear-gradient(#050211 7%,transparent 33%,transparent 76%,#050309 91%),url(assets/beach-please-07.webp) center 100px/1600px 1080px repeat-x,#473593;background-blend-mode:normal,luminosity;filter:brightness(.7) contrast(1.2)}
+#venue{inset:-240px -1600px;background:linear-gradient(#050211 7%,transparent 33%,transparent 76%,#050309 91%),url(assets/beach-please-07.webp) center 100px/1600px 1080px repeat-x,var(--room);background-blend-mode:normal,luminosity;filter:brightness(.8) contrast(1.2);transition:background-color 1.3s}
 #rig{top:165px;left:-410px;width:2420px;height:12px;display:flex;justify-content:space-around;pointer-events:none}
 #rig i{position:relative;width:14px;height:9px;border-radius:50%;background:white;box-shadow:0 0 7px 3px white,0 0 30px 13px #b19dff}
 #rig i:before{content:"";position:absolute;top:4px;left:-53px;width:120px;height:380px;transform-origin:50% 0;clip-path:polygon(47% 0,53% 0,100% 100%,0 100%);background:linear-gradient(#e9eaff80,transparent);transform:rotate(var(--tilt));animation:sweep 7s ease-in-out infinite alternate;animation-delay:var(--delay)}
@@ -39,10 +36,10 @@ main,#shade{position:fixed;inset:0;overflow:hidden}
 .screen,.strip{position:absolute;top:210px;left:800px;height:450px;overflow:hidden;background:#080713;box-shadow:0 0 0 6px #090711,0 0 0 7px #b8aaff88,0 0 40px 10px #130a31}
 .strip{width:108px;top:261px;height:365px;background:repeating-linear-gradient(110deg,transparent 0 20px,#ae93ff 21px 23px,transparent 25px 48px),linear-gradient(#231275,#8b75ff,#231275)}
 .poster,article{top:50%;translate:0 -50%;left:50%;margin-left:-400px;width:800px;height:450px}
-.poster{background:var(--pic) center/auto 100% no-repeat,#8454ff;background-blend-mode:luminosity}
+.poster{background:var(--pic) center/auto 100% no-repeat,#120818}
 .left{--pic:url(assets/beach-please-04.webp)}
 .right{--pic:url(assets/beach-please-clip-02-poster.webp)}
-.center .poster{display:grid;place-content:center;text-align:center;background:linear-gradient(#0b0328a1,#110531c9),url(assets/untold-01.webp) center 65%/cover,#6236eb;background-blend-mode:normal,luminosity}
+.center .poster{display:grid;place-content:center;text-align:center;background:linear-gradient(#1c0a6e99,#12063cb3),url(assets/untold-01.webp) center 65%/cover;cursor:pointer}
 .poster:after{content:"";position:absolute;inset:0;background:radial-gradient(#04010e55 .65px,transparent .9px) 0 0/3px 3px}
 h1{font-size:118px;line-height:.84;margin:24px 0 22px}
 h1 span{color:#a394ff}
@@ -50,35 +47,200 @@ h1 span{color:#a394ff}
 .wave{display:flex;gap:4px;align-items:center;justify-content:center;height:38px}
 .wave i{background:#b3a5ff;width:5px;border-radius:5px;animation:pulse 1.2s ease-in-out infinite alternate}
 @keyframes pulse{to{transform:scaleY(.5)}}
-article{background:#0b0815;display:flex;flex-direction:column;justify-content:center;padding:52px;isolation:isolate}
-article:before{content:"";position:absolute;inset:0 0 0 48%;background:var(--photo) center/cover;mask-image:linear-gradient(90deg,transparent,black 66%);z-index:-1}
-small{font-size:13px;font-weight:800;letter-spacing:.2em;color:#ac9aff;text-transform:uppercase}
-h2{font-size:49px;line-height:.96;margin:19px 0}
-h2 span{color:#a99aff}
-article p{font-size:19px;line-height:1.38;width:370px;margin:0;color:#eeebff;text-shadow:0 1px 5px #090514}
-.demo{align-items:center;text-align:center;background:linear-gradient(#09031eb3,#100630bd),url(assets/beach-please-05.webp) center/cover}
-.demo:before{display:none}
-#choose{font-size:14px;padding:12px 21px}
-video{position:absolute;inset:0;width:100%;height:100%;background:black}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-@media(max-width:620px){
-  header,footer{left:5vw;right:5vw}
-  #start{bottom:75px}
-  .round{width:39px;height:39px}
-}
-@media(max-height:500px){
-  header{top:2vh} footer{bottom:1vh}
-  #start{padding:10px 19px;bottom:auto}
-  .round{width:36px;height:36px}
-}
-@media(prefers-reduced-motion:reduce){*,:before{animation:none!important;transition:none!important}}
-@media (max-aspect-ratio: 4/5){
-  article{height:1040px;justify-content:flex-end;padding:60px;background:#0b0815}
-  article:before{inset:0 0 35%;mask-image:linear-gradient(black 40%,transparent)}
-  article p{width:100%;font-size:34px}
-  small{font-size:24px}
-  h2{font-size:64px;margin:32px 0}
-  .demo{justify-content:center}
-  #choose{font-size:30px;padding:24px 40px}
-}
 
+/* Slides fill the LED screen. Each one gets its own photo and a block of brand violet. */
+article{--violet:#6e60ee;--lilac:#b3a7ff;--paper:#ede6ff;--ink:#0b0716;overflow:hidden;isolation:isolate;background:var(--ink)}
+article>*{position:absolute}
+article video,article canvas{display:block}
+h2{font-size:60px;line-height:.9;margin:0;text-wrap:balance}
+h2 span{color:var(--lilac)}
+h3{font:800 18px/1.1 Figtree,sans-serif;letter-spacing:-.01em;margin:0 0 5px}
+article p{font-size:14.5px;line-height:1.36;margin:0}
+article a{color:inherit;font-weight:700;text-underline-offset:4px}
+article ul,article ol{list-style:none;margin:0;padding:0}
+.phone{display:block;overflow:hidden;border:4px solid #0a0a0c;border-radius:20px;background:#0a0a0c;box-shadow:0 14px 40px #0009}
+.phone video{width:100%;height:100%;object-fit:cover}
+
+.question{background:linear-gradient(transparent 34%,#12063ce6 84%),linear-gradient(80deg,#3d1fd399,transparent 50%),url(assets/beach-please-01.webp) 50% 13%/cover}
+.question h2{left:34px;bottom:34px;font-size:67px}
+.question p{right:0;top:0;width:262px;padding:34px 34px 24px 24px;background:var(--violet);font-size:15.5px;font-weight:550}
+
+.ways{display:grid;grid-template-columns:96px 1fr 1fr;background:var(--paper)}
+.ways>*{position:relative}
+.ways h2{writing-mode:vertical-rl;rotate:180deg;align-self:center;justify-self:center;font-size:47px;color:#4a35d6;white-space:nowrap}
+.ways section{overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:26px;isolation:isolate}
+.ways section>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.ways section:before{content:"";position:absolute;inset:0;z-index:-1}
+.scan:before{background:linear-gradient(transparent 35%,#180a5cf2 80%)}
+.dm:before{background:linear-gradient(#5b45e273,#5b45e226 40%,#5b45e2f7 76%)}
+.ways h3{font-size:27px}
+.scan img{position:absolute;right:26px;top:26px;width:104px;background:white}
+.dm ul{position:absolute;left:26px;right:26px;top:26px;display:grid;gap:8px;font-size:13.5px;line-height:1.3}
+.dm li{justify-self:start;max-width:215px;padding:9px 13px;border-radius:16px 16px 16px 4px;background:var(--paper);color:#1a0f4d}
+.dm li:first-child{justify-self:end;border-radius:16px 16px 4px;background:#1a0f4d;color:white}
+
+.engine ol{inset:0;display:grid;grid-template:1fr 1fr/repeat(3,1fr);gap:1.5px;background:#b3a7ff99}
+.engine li{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:20px 22px;isolation:isolate}
+.engine li:last-child{grid-column:3}
+.engine li:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(transparent 30%,#08041ae6 88%)}
+.engine p{font-size:13.5px}
+.engine h2{left:0;bottom:0;width:533px;height:224px;padding:24px;display:flex;flex-direction:column;justify-content:flex-end;font-size:53px;z-index:1;background:linear-gradient(#0a052000 20%,#0a0520b3),url(assets/beach-please-06.webp) 50% 52%/cover}
+.sync{background:linear-gradient(#6e60eee0,#4a35d6e0),url(assets/beach-please-clip-03-poster.webp) 50% 70%/cover}
+.tracks{position:absolute;inset:20px 22px auto;display:grid;gap:7px}
+.tracks svg{width:100%;height:24px;max-width:none;stroke:white;stroke-width:2.4}
+.tracks:after{content:"";position:absolute;top:-8px;bottom:-8px;left:50%;width:2px;background:#ff3386}
+.sharp{background:url(assets/beach-please-03.webp) 70% 42%/150%}
+.sharp:before{content:"";position:absolute;inset:0 50% 0 0;z-index:-1;backdrop-filter:blur(7px) brightness(.75);border-right:2px solid white}
+.slices{position:absolute;inset:0 -30px;z-index:-2;display:flex;gap:3px;background:var(--lilac)}
+.slices i{flex:1;transform:skewX(-9deg);background:url(assets/beach-please-02.webp) 50% 60%/cover}
+.slices i:nth-child(2){flex:1.7;background-image:url(assets/beach-please-04.webp);background-position:45% 24%}
+.slices i:nth-child(3){background-image:url(assets/untold-01.webp)}
+.slices i:nth-child(4){flex:1.3;background-image:url(assets/beach-please-01.webp);background-position:50% 18%}
+.outside{background:url(assets/electric-castle-02.webp) 45% 60%/cover,#5b45e2;background-blend-mode:luminosity}
+
+.venue{background:url(assets/venue-center.png) center/cover}
+.venue canvas{inset:0;width:100%;height:100%;opacity:0;transition:opacity .6s;cursor:grab;touch-action:none}
+.venue canvas:active{cursor:grabbing}
+.venue.ready canvas{opacity:1}
+.venue:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(#12063cb3,transparent 24%,transparent 45%,#12063cf2 90%),linear-gradient(100deg,#2a12a3d9,transparent 44%);transition:opacity .6s}
+.venue h2{left:34px;top:32px;font-size:51px;z-index:1;pointer-events:none;transition:opacity .4s}
+.venue .ideas{left:34px;right:34px;bottom:28px;z-index:1;display:grid;grid-template-columns:1fr 1fr 1.35fr;gap:26px;pointer-events:none;transition:opacity .4s}
+.ideas li{position:relative;border-top:1.5px solid #fffa;padding-top:12px}
+.ideas li:before{content:"";position:absolute;left:0;top:-5px;width:8px;height:8px;border-radius:50%;background:var(--lilac)}
+.ideas p{font-size:13.5px}
+.views{top:30px;right:34px;z-index:2;display:flex;gap:16px;font-size:13.5px;font-weight:700;text-shadow:0 1px 6px #000}
+.views button{padding:5px 0;border-bottom:2px solid transparent}
+.views button:hover{border-color:#fff8}
+.views [aria-pressed=true]{border-color:var(--lilac)}
+.pins{inset:0;z-index:1;pointer-events:none}
+.pins button{position:absolute;translate:-50% -100%;padding-bottom:21px;font-size:12.5px;font-weight:800;text-shadow:0 1px 5px #000;white-space:nowrap;transition:opacity .3s}
+.pins button:before{content:"";position:absolute;left:50%;bottom:0;translate:-50%;width:14px;height:14px;border-radius:50%;background:var(--violet);border:2.5px solid white;box-shadow:0 0 0 5px #6e60ee77,0 0 22px #8a7bff}
+.pins .out{opacity:0;pointer-events:none}
+.venue.seated h2,.venue.seated .ideas,.venue.seated:after{opacity:0!important}
+
+.outputs section{top:0;bottom:0;display:flex;flex-direction:column;justify-content:flex-end;padding:30px 34px}
+.outputs h2{left:34px;top:32px;z-index:1;font-size:50px}
+.post{left:0;width:400px;background:radial-gradient(circle at 78% 55%,#b3a7ff 0 118px,transparent 119px),#6250ea}
+.post .phone{position:absolute;right:38px;top:138px;width:150px;height:267px;rotate:5deg}
+.post>div:last-child{width:152px}
+.edit{left:400px;right:0;background:linear-gradient(#150a3dd9,#0d0626f2),url(assets/beach-please-08.webp) center/cover}
+.timeline{position:absolute;left:0;right:0;top:142px;display:grid;gap:4px;padding-left:20px}
+.timeline>div{display:flex;gap:3px;height:42px}
+.timeline i{background-size:cover;border-left:3px solid var(--lilac)}
+.timeline .sound{height:30px;background:#5645d8}
+.timeline svg{width:100%;height:100%;max-width:none;stroke:#d9d2ff}
+.timeline:after{content:"";position:absolute;left:56%;top:-12px;bottom:-12px;width:2px;background:#ff3386}
+.edit h3{font-size:20px}
+
+.why{background:radial-gradient(circle at 54% 45%,#4a35c4,#23127a 48%,#0d0630 95%)}
+.why h2{left:34px;top:32px;z-index:2;font-size:43px}
+.disc{left:300px;top:96px;width:310px;height:310px;border-radius:50%;background:#8f80ff}
+.star{left:334px;top:22px;width:200px;height:512px;filter:drop-shadow(0 12px 22px #120640a0)}
+.stat{left:34px;bottom:32px;width:236px}
+.stat b{display:block;font:900 66px/1 Archivo,sans-serif;font-stretch:125%;letter-spacing:-.06em;margin-left:-4px}
+.stat p{font-size:16px;text-wrap:balance}
+.perks{right:34px;top:176px;width:218px;font-size:21px;font-weight:750;text-align:right}
+.perks li{position:relative;padding:0 0 9px;margin-bottom:24px;border-bottom:1.5px solid #fffc}
+.perks li:before{content:"";position:absolute;left:0;bottom:-5px;width:8px;height:8px;border-radius:50%;background:white}
+.perks li:nth-child(2){margin-left:22px}
+.why .from{right:34px;top:130px}
+
+.wraps{background:var(--paper)}
+.wraps figure{margin:0;top:0;bottom:0;width:400px;display:flex;align-items:center;gap:22px;padding-left:34px}
+.wraps h3{font:900 28px/.95 Archivo,sans-serif;font-stretch:100%;letter-spacing:-.045em;text-transform:uppercase;margin-bottom:12px}
+.wraps figure:first-child{color:#1a0f4d}
+.wraps .phone{flex:none;width:166px;height:350px}
+.spot{background:url(assets/spotify-wrapped-2025.png) -556px -70px/894px 503px no-repeat #111}
+.wraps .fest{left:400px;background:linear-gradient(#2a12a366,#2a12a3cc),url(assets/beach-please-07.webp) 62% 50%/cover;animation:appear .9s 4.5s cubic-bezier(.7,0,.2,1) both}
+.wraps .fest .phone{width:190px;height:336px;object-fit:cover}
+@keyframes appear{from{clip-path:inset(0 0 0 100%)}to{clip-path:inset(0)}}
+
+.demo{background:linear-gradient(75deg,#14084ce6,transparent 60%),url(assets/beach-please-05.webp) 50% 62%/cover}
+.demo h2{left:34px;bottom:34px;font-size:88px}
+#choose{right:34px;bottom:34px;display:grid;justify-items:center;gap:9px;font-size:14px;font-weight:700;text-shadow:0 1px 6px #000}
+#choose svg{width:92px;height:92px;max-width:none;padding:25px;border-radius:50%;background:var(--violet);fill:white;transition:transform .2s}
+#choose:hover svg{transform:scale(1.06)}
+.demo video{inset:0;width:100%;height:100%;background:black;z-index:2}
+.demo [role=alert]{left:34px;top:32px}
+
+.live{background:linear-gradient(75deg,#1b0c6be6,#3b25c433 70%),url(assets/untold-01.webp) 30% 60%/auto 112%}
+.live h2{left:34px;top:34px;font-size:70px}
+.live p{left:34px;bottom:72px;width:300px;font-size:17px}
+.live a{left:34px;bottom:34px;font-size:17px}
+.code{right:0;top:0;bottom:0;width:312px;display:grid;place-items:center;background:var(--lilac)}
+.code img{width:246px;mix-blend-mode:multiply}
+
+.thanks{background:linear-gradient(#1a054d33 30%,#1a054de6 90%),url(assets/beach-please-07.webp) 50% 55%/cover}
+.thanks h2{left:30px;bottom:88px;font-size:97px;white-space:nowrap}
+.thanks p{left:34px;bottom:48px;font-size:26px;font-weight:700}
+.thanks a{right:34px;bottom:50px;font-size:18px}
+.thanks small{left:34px;right:34px;bottom:18px;font-size:10px;color:#fffc}
+
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(max-width:620px){header,footer{left:5vw;right:5vw}}
+
+/* Portrait screens use an 800 × 1040 canvas, read at about half the scale. */
+@media(max-aspect-ratio:4/5){
+  header{top:4vh} footer{bottom:4vh}
+  article{height:1040px}
+  h2{font-size:84px}
+  h3{font-size:34px}
+  article p,.ideas p,.engine p{font-size:27px}
+  .question h2{font-size:73px;left:44px;bottom:250px}
+  .question p{inset:auto 0 0;width:auto;padding:40px 44px;font-size:32px}
+  .ways{grid-template:repeat(2,1fr)/130px 1fr}
+  .ways h2{grid-row:1/3;font-size:100px}
+  .ways section{padding:36px}
+  .ways h3{font-size:46px}
+  .scan img{width:170px}
+  .dm ul{font-size:25px;left:36px;right:36px}
+  .dm li{max-width:430px}
+  .engine ol{grid-template:260px repeat(2,1fr)/1fr 1fr}
+  .engine li:nth-child(-n+2){grid-row:2}
+  .engine li:nth-child(n+3){grid-row:3;grid-column:auto}
+  .engine h2{top:0;bottom:auto;width:100%;height:259px;font-size:72px}
+  .tracks svg{height:40px}
+  .venue h2{font-size:100px}
+  .views{top:auto;bottom:480px;left:44px;right:auto;font-size:27px;gap:30px}
+  .venue.seated .views{bottom:50px}
+  .venue .ideas{grid-template-columns:1fr;gap:20px;left:44px;right:44px;bottom:40px}
+  .pins{display:none}
+  .outputs section{left:0;right:0;width:auto;padding:44px}
+  .outputs .post{bottom:470px;background:radial-gradient(circle at 76% 60%,#b3a7ff 0 170px,transparent 171px),#6250ea}
+  .post .phone{right:86px;top:150px;width:215px;height:382px}
+  .post>div:last-child{width:390px}
+  .outputs .edit{top:570px}
+  .timeline{top:40px}
+  .timeline>div{height:54px}
+  .edit h3{font-size:34px}
+  .outputs h2{font-size:72px}
+  .why h2{font-size:84px;left:44px;top:44px}
+  .disc{left:40px;top:250px;width:440px;height:440px}
+  .star{left:90px;top:190px;width:260px;height:666px;clip-path:inset(0 0 166px)}
+  .stat{left:44px;bottom:44px;width:700px}
+  .stat b{font-size:130px}
+  .stat p{font-size:32px}
+  .perks{top:320px;width:330px;font-size:34px}
+  .why .from{top:270px;font-size:24px}
+  .wraps figure{width:800px;height:520px;bottom:auto;gap:50px;padding-left:80px}
+  .wraps .fest{left:0;top:520px}
+  .wraps h3{font-size:56px}
+  .wraps .phone{zoom:1.3}
+  .demo h2{font-size:130px;left:44px;bottom:290px}
+  #choose{left:44px;right:auto;bottom:60px;font-size:27px}
+  #choose svg{width:140px;height:140px;padding:38px}
+  .demo video{object-fit:contain}
+  .live h2{font-size:120px;left:44px}
+  .live p{top:330px;bottom:auto;left:44px;width:640px;font-size:32px}
+  .live a{top:460px;bottom:auto;left:44px;font-size:32px}
+  .code{left:0;top:560px;width:auto}
+  .code img{width:420px}
+  .thanks h2{white-space:normal;font-size:150px;left:38px;bottom:260px}
+  .thanks p{left:44px;bottom:190px;font-size:44px}
+  .thanks a{left:44px;right:auto;bottom:130px;font-size:32px}
+  .thanks small{left:44px;bottom:40px;font-size:19px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,:before{animation:none!important;transition:none!important}
+  .wraps .fest{animation:appear .01s 3.5s both!important}
+}

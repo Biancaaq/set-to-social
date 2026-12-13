@@ -22,8 +22,10 @@ NAMES: dict[Target, str] = {
 HOW_TO: dict[Target, str] = {
     "premiere": "In Premiere Pro: File > Import, pick {xml}. If it asks for a file,\n"
     "point it at the media folder; it finds the others there.",
-    "davinci": "In DaVinci Resolve: File > Import > Timeline, pick {xml}. If it asks\n"
-    "where the media is, pick the media folder.",
+    "davinci": "In DaVinci Resolve: open or create a project first (the Project\n"
+    "Manager's Import button won't take this file). Then File > Import > Timeline,\n"
+    "pick {xml} and press Ok. When it says clips were not found, press Yes and\n"
+    "pick the media folder.",
 }
 FPS = 30
 WIDTH, HEIGHT = 1080, 1920
