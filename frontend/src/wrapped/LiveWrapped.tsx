@@ -51,6 +51,7 @@ function PersonalRecap({ data, hashtag }: { data: Recap; hashtag: string }) {
     bg: '#1c1835',
     ink: '#fff',
     body: <>
+      <PillLink to="/my-videos" size="sm" variant="ghost">Back to My videos</PillLink>
       <p className="wr-kicker">Your recordings</p>
       <h2 className="display wr-title">{data.matched} of {data.clip_count} clips matched</h2>
       {data.pending > 0 && <p role="status">{data.pending} {plural(data.pending, 'clip')} waiting for music recognition.</p>}
