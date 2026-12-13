@@ -11,6 +11,7 @@ type Recap = Rankings & {
   event: string
   enabled: boolean
   clip_count: number
+  upload_status?: { incomplete: number; failed: number; older: number }
   pending: number
   matched: number
   failed: number
@@ -119,11 +120,26 @@ export default function LiveWrapped({ hashtag }: { hashtag: string }) {
         {user && error && <p role="alert">{error}</p>}
         {user && !error && !recap && <p role="status">Loading your recap…</p>}
         {recap && !recap.enabled && <p>Wrapped is unavailable for this event.</p>}
-        {recap?.enabled && !recap.clip_count && <p>Upload a video for this event to start your recap.</p>}
-        <PillLink to={'/e/' + encodeURIComponent(hashtag)} size="sm">Back to event uploads</PillLink>
+        {recap?.enabled && !recap.clip_count && <EmptyRecap uploads={recap.upload_status} />}
+        <div className="upload-email-actions">
+          <PillLink to={'/e/' + encodeURIComponent(hashtag)} size="sm">Back to event uploads</PillLink>
+          {user && <PillLink to="/my-videos" variant="ghost" size="sm">Check My videos</PillLink>}
+        </div>
       </section>
     </main>
     </div>
     {recap?.enabled && !!recap.clip_count && <PersonalRecap data={recap} hashtag={hashtag} />}
   </>
+}
+
+function EmptyRecap({ uploads }: { uploads: Recap['upload_status'] }) {
+  if (!uploads) return <p>Your recap will appear when an eligible upload is ready.</p>
+  if (!uploads.older && !uploads.failed && !uploads.incomplete) {
+    return <p>There are no uploads for this event on this account. The Staff upload count includes all contributors.</p>
+  }
+  return <ul>
+    {uploads.incomplete > 0 && <li>{uploads.incomplete} {plural(uploads.incomplete, 'upload')} still in progress. Resume uploads on the event page.</li>}
+    {uploads.failed > 0 && <li>{uploads.failed} {plural(uploads.failed, 'clip')} couldn’t be processed. Check your uploads and try again.</li>}
+    {uploads.older > 0 && <li>Wrapped consent is missing for {uploads.older} older {plural(uploads.older, 'clip')}. Upload that footage again and accept the current consent form to include it.</li>}
+  </ul>
 }

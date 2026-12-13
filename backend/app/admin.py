@@ -265,9 +265,15 @@ Decision = Literal["keep", "reject"] | None
 
 @router.put("/events/{hashtag}")
 def update_event(
-    hashtag: str, body: wrapped.Schedule, conn: Db, view: Literal["wrapped"]
+    hashtag: str,
+    body: wrapped.Schedule | wrapped.GenerateNow,
+    conn: Db,
+    request: Request,
+    view: Literal["wrapped"],
 ) -> dict:
     event = find_event(conn, hashtag)
+    if isinstance(body, wrapped.GenerateNow):
+        return wrapped.generate_now(event["hashtag"], conn, request)
     return wrapped.schedule(event["hashtag"], body, conn)
 
 
