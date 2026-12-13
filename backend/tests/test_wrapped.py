@@ -108,7 +108,11 @@ def test_schedule_worker_and_private_recap(staff, monkeypatch):
     assert response.headers["cache-control"] == "private, no-store"
     assert response.json()["artists"] == [{"name": "Artist", "value": 16}]
     assert response.json()["pending"] == 1
-    assert response.json()["upload_status"] == {"older": 1, "failed": 0, "incomplete": 0}
+    assert response.json()["upload_status"] == {
+        "older": 1,
+        "failed": 0,
+        "incomplete": 0,
+    }
     assert staff.get(endpoint).status_code == 401
     assert (
         staff.get(endpoint, headers={"Authorization": "Bearer other-fan"}).json()[
@@ -157,6 +161,38 @@ def test_acrcloud_uses_file_offsets_and_filters_low_scores():
             "genres": [],
         }
     ]
+
+
+def test_staff_can_generate_highlights_without_a_schedule(staff, monkeypatch):
+    endpoint = f"/api/admin/events/{EVENT}?view=wrapped"
+    body = {"action": "generate_now"}
+    assert staff.put(endpoint, json=body).status_code == 503
+    monkeypatch.setattr(app.state, "wrapped_recognition", True)
+    with db.connect(app.state.db_path) as conn:
+        event = conn.execute(
+            "SELECT id FROM events WHERE hashtag = ?", (EVENT,)
+        ).fetchone()["id"]
+        add_clip(conn, event, "pending", "test-fan", int(time.time()))
+
+    response = staff.put(endpoint, json=body)
+    assert response.status_code == 200
+    assert response.json()["generating"]
+    cutoff = response.json()["cutoff"]
+    assert staff.put(endpoint, json=body).json()["cutoff"] == cutoff
+    with db.connect(app.state.db_path) as conn:
+        wrapped.publish(conn, cutoff, 5, 1, 0.5)
+        assert conn.execute("SELECT snapshot FROM wrapped_events").fetchone()[0] is None
+        conn.execute(
+            "INSERT INTO wrapped_clips (clip_id, status, matches, completed_at) VALUES (?, ?, ?, ?)",
+            ("pending", "matched", json.dumps([match()]), cutoff + 1),
+        )
+    with db.connect(app.state.db_path) as conn:
+        wrapped.publish(conn, cutoff + 1, 5, 1, 0.5)
+        snapshot = json.loads(
+            conn.execute("SELECT snapshot FROM wrapped_events").fetchone()[0]
+        )
+        assert snapshot["artists"] == [{"name": "Artist", "value": 1}]
+    assert staff.put(endpoint, json=body).json()["published"]
 
 
 def test_unscheduled_event_shares_soundboard_scan_and_trims_matches(tmp_path):

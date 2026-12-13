@@ -6,7 +6,7 @@ import time
 from collections import defaultdict
 from datetime import datetime, timedelta
 from datetime import time as wall_time
-from typing import Annotated
+from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -147,6 +147,29 @@ class Schedule(BaseModel):
     cutoff: datetime | None = None
 
 
+class GenerateNow(BaseModel):
+    action: Literal["generate_now"]
+
+
+def generate_now(hashtag: str, conn: Db, request: Request):
+    if not request.app.state.wrapped_recognition:
+        raise HTTPException(503, "Configure ACRCloud before generating highlights.")
+    # Upload timestamps are stored in whole seconds and publication uses an
+    # exclusive cutoff. Include uploads that finished in the current second.
+    cutoff = int(time.time()) + 1
+    with conn:
+        conn.execute(
+            """
+            INSERT INTO wrapped_events (event_id, cutoff)
+            SELECT id, ? FROM events WHERE hashtag = ?
+            ON CONFLICT(event_id) DO UPDATE SET cutoff = MIN(cutoff, excluded.cutoff)
+            WHERE wrapped_events.snapshot IS NULL
+            """,
+            (cutoff, hashtag),
+        )
+    return schedule_status(hashtag, conn, request)
+
+
 @router.get(
     "/admin/events/{hashtag}/wrapped", dependencies=[Depends(require_internal_staff)]
 )
@@ -161,6 +184,9 @@ def schedule_status(hashtag: str, conn: Db, request: Request):
     return {
         "cutoff": row["cutoff"],
         "published": row["snapshot"] is not None,
+        "generating": row["snapshot"] is None
+        and row["cutoff"] is not None
+        and row["cutoff"] <= int(time.time()) + 1,
         "recognition_enabled": request.app.state.wrapped_recognition,
     }
 
