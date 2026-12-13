@@ -13,7 +13,8 @@ const catalog = [
 
 const genreByArtist = ['Dance', 'Hip-hop', 'Trap', 'Trap', 'R&B', 'Hip-hop'] as const
 
-const ageBands = ['18-24', '25-34', '35-44', '45-54', '55-64', '65+'] as const
+const adultAgeBands = ['18-24', '25-34', '35-44', '45-54', '55-64', '65+'] as const
+const ageBands = ['Under 18', ...adultAgeBands] as const
 const random = (() => {
   let seed = 134892
   return () => {
@@ -37,10 +38,12 @@ const profiles: Profile[] = [demoProfile, ...Array.from({ length: 239 }, (_, ind
   const roFocused = random() < 0.43
   const uploads = 2 + Math.floor(random() * 7)
   const age = random()
+  const under18 = age < 0.08
+  const promotional = random() < 0.41
   return {
     id: 'demo-' + String(index + 2).padStart(3, '0'),
-    ageBand: age < 0.16 ? null : ageBands[age < 0.47 ? 0 : age < 0.76 ? 1 : age < 0.89 ? 2 : age < 0.95 ? 3 : age < 0.985 ? 4 : 5],
-    promotional: random() < 0.41,
+    ageBand: under18 ? 'Under 18' : age < 0.16 ? null : adultAgeBands[age < 0.47 ? 0 : age < 0.76 ? 1 : age < 0.89 ? 2 : age < 0.95 ? 3 : age < 0.985 ? 4 : 5],
+    promotional: !under18 && promotional,
     clips: Array.from({ length: uploads }, () => {
       const isRomanian = random() < (roFocused ? 0.8 : 0.17)
       const index = isRomanian ? (random() < 0.62 ? 0 : 1) : 2 + Math.floor(random() * 4)

@@ -6,7 +6,9 @@ fan story. The demo builds 240 fictional profiles in memory; it does not
 create Firebase accounts, upload real media, contact anyone, or write to a
 production database. [Beach, Please! 2026 lineup](https://beach-please.ro/previous-editions)
 artists and real released tracks are used for realism; the tracks do not
-claim to be a verified setlist.
+claim to be a verified setlist. The Under 18 age band is simulated for the
+demo only; it is not collected from real accounts, and simulated minors
+are excluded from the campaign audience.
 
 Staff admins and owners can see per-event live aggregates after deployment.
 Artist and track ranks count distinct verified contributors with eligible
