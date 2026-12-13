@@ -11,37 +11,113 @@
 }
 
 .staff-bar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 0.75rem 1.5rem;
-  padding: 0.75rem 0;
-  margin-bottom: 1rem;
+  margin-bottom: clamp(1.25rem, 3vw, 2rem);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.staff-workspace-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  padding: clamp(0.9rem, 2vw, 1.4rem);
   border-bottom: 1px solid var(--line);
 }
 
-.staff-event {
-  overflow: hidden;
-  color: #fff;
+.staff-context {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.staff-context-label,
+.staff-nav-label {
+  color: var(--text-2);
+  font-size: 0.72rem;
   font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.staff-event {
+  color: var(--text);
+  font-weight: 750;
+  font-size: clamp(1.05rem, 2.4vw, 1.35rem);
   text-decoration: none;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+a.staff-event:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .staff .staff-event-picker {
-  justify-self: start;
   max-width: 100%;
 }
 
-.staff-menu {
-  position: relative;
-  grid-column: 3;
-  justify-self: end;
+.staff-local-badge {
+  padding: 0.27rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text-2);
+  font-size: 0.75rem;
+  font-weight: 650;
 }
 
-.staff-menu-button,
+.staff-navigation {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.55rem clamp(0.9rem, 2vw, 1.4rem);
+}
+
+.staff-nav-group {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.3rem 0.75rem;
+}
+
+.staff-nav-links,
+.strip ol {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.35rem;
+}
+
+.staff-nav-links a,
+.strip-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--text-2);
+  font-size: 0.9rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.staff-nav-links a:hover,
+.strip-step:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.staff :is(.staff-nav-links a, .strip-step)[aria-current] {
+  border-color: var(--violet);
+  background: rgb(110 96 238 / 0.15);
+  color: var(--text);
+}
+
 .text-button {
+  justify-self: start;
   padding: 0.4rem 0.2rem;
   border: 0;
   background: none;
@@ -49,17 +125,12 @@
   font: 600 0.9rem var(--body);
   cursor: pointer;
   touch-action: manipulation;
-}
-
-.staff-menu-button:hover,
-.text-button:hover:not(:disabled) {
-  color: #fff;
-}
-
-.text-button {
-  justify-self: start;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.text-button:hover:not(:disabled) {
+  color: #fff;
 }
 
 .text-button:disabled {
@@ -67,42 +138,25 @@
   cursor: not-allowed;
 }
 
-.staff-menu-list {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 0.4rem);
-  right: 0;
-  display: grid;
-  min-width: 12rem;
-  padding: 0.35rem;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface-2);
-  box-shadow: 0 12px 30px rgb(0 0 0 / 0.45);
-}
-
-.staff-menu-list a {
-  padding: 0.6rem 0.75rem;
-  border-radius: 10px;
-  color: inherit;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.staff-menu-list a:hover,
-.staff-menu-list a[aria-current='page'] {
-  background: rgb(255 255 255 / 0.1);
-}
-
 .staff-body {
   display: grid;
   gap: 1rem;
 }
 
-.staff-title {
-  margin: 0;
+.staff-screen-heading {
+  display: grid;
+  gap: 0.45rem;
 }
 
+.staff-screen-heading p {
+  max-width: 68ch;
+}
+
+.staff-title {
+  margin: 0;
+  font-size: clamp(1.65rem, 4vw, 2.65rem);
+  overflow-wrap: anywhere;
+}
 /* What comes next, above the upload form so it never covers the form's own button. */
 .staff-onward {
   display: flex;
@@ -312,45 +366,11 @@
 }
 
 /* The three steps: Upload, Select, Video. */
-.strip {
-  grid-column: 2;
-}
-
 .strip ol {
-  display: flex;
-  gap: 0.25rem;
   margin: 0;
-  padding: 0.25rem;
-  border-radius: 999px;
-  background: var(--surface);
+  padding: 0;
   list-style: none;
 }
-
-.strip-step {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.4rem 1rem 0.4rem 0.45rem;
-  border-radius: 999px;
-  color: var(--text-2);
-  font-size: 0.9rem;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-  transition:
-    background-color var(--fast) var(--ease-out),
-    color var(--fast) var(--ease-out);
-}
-
-.strip-step:hover {
-  color: #fff;
-}
-
-.strip-step[aria-current='step'] {
-  background: var(--surface-2);
-  color: #fff;
-}
-
 .strip-dot {
   flex: none;
   display: grid;
@@ -846,28 +866,21 @@
     grid-template-columns: 1fr;
   }
 
-  /* The steps take their own row under the event and the menu. */
-  .staff-bar {
-    grid-template-columns: minmax(0, 1fr) auto;
+  .staff-nav-group {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 0.4rem 0;
   }
 
-  .staff-menu {
-    grid-column: 2;
+  .staff-nav-group + .staff-nav-group {
+    border-top: 1px solid var(--line);
   }
 
-  .strip {
-    grid-row: 2;
-    grid-column: 1 / -1;
-    justify-self: center;
-    max-width: 100%;
-    overflow-x: auto;
-  }
-
+  .staff-nav-links a,
   .strip-step {
-    padding-right: 0.7rem;
+    padding-inline: 0.42rem;
   }
 }
-
 .submission-card {
   min-width: 0;
   display: grid;

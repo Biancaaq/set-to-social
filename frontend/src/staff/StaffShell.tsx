@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { getEvents, type EventName } from '../admin/api'
 import { localDev } from '../localDev'
 import { canUsePipeline, canViewSubmissions, StaffAccessContext } from './staffAccessContext'
@@ -7,58 +7,76 @@ import type { Pipeline } from './usePipeline'
 import { usePath } from '../ui/navigation'
 import { Link } from '../ui/router'
 import { StepStrip } from './StepStrip'
-import { useDismiss } from './useDismiss'
 import './staff.css'
-
-const TABS = [
-  { to: '/staff', label: 'Event' },
-  { to: '/staff/footage', label: 'Upload' },
-  { to: '/staff/review', label: 'Select & Sync' },
-  { to: '/staff/video', label: 'Video' },
-  { to: '/staff/sync', label: 'Sync timeline' },
-  { to: '/staff/replay', label: 'Replay' },
-]
 
 /** The heading, sub-navigation and, on the pipeline screens, the step strip shared by the staff screens. */
 export function StaffShell({
   title,
+  intro,
   scope = 'event',
   pipeline,
   step,
   children,
 }: {
   title: string
+  intro?: string
   scope?: 'event' | 'project'
   /** The event's dashboard, for its name and the steps. */
   pipeline?: Pipeline
-  /** The screen's place in the pipeline. The steps name it, so its title is only read out. */
+  /** The screen's place in the pipeline. */
   step?: StepId
   children: ReactNode
 }) {
   const access = useContext(StaffAccessContext)
   const path = usePath().replace(/\/$/, '')
   const hashtag = pipeline?.hashtag ?? eventFromUrl()
-  const name = scope === 'project' ? 'Project' : (pipeline?.data?.event.name ?? 'Staff')
-  // The bar already says it: the step's name, or the event's.
-  const named = (step !== undefined && step !== 'sync') || title === name
+  const eventName = pipeline?.data?.event.name ?? (hashtag ? `#${hashtag.replace(/^#/, '')}` : 'Event workspace')
   const eventLink = (
-    <Link to={withEvent('/staff', hashtag)} className="staff-event" title={hashtag ? `#${hashtag}` : undefined}>
-      {name}
+    <Link to={withEvent('/staff', hashtag)} className="staff-event">
+      {eventName}
     </Link>
   )
+  const eventTools = canUsePipeline(access) ? [
+    { to: '/staff/sync', label: 'Sync timeline' },
+    { to: '/staff/replay', label: 'Replay' },
+    { to: '/staff/wrapped', label: 'Wrapped' },
+    { to: '/staff/uploads', label: 'All uploads' },
+  ] : []
+  const projectTools = []
+  if (!localDev && access.kind === 'signed-in') {
+    projectTools.push({ to: '/staff/overview', label: 'Live overview' })
+    if (canViewSubmissions(access)) projectTools.push({ to: '/staff/submissions', label: 'Submissions' })
+    if (access.session.can_manage_access) projectTools.push({ to: '/staff/access', label: 'Access' })
+  }
+
   return (
     <main className="page staff">
       <header className="wrap staff-bar">
-        {pipeline && canUsePipeline(access) ? (
-          <EventPicker hashtag={hashtag} path={path} single={eventLink} />
-        ) : (
-          eventLink
-        )}
-        {pipeline?.data && <StepStrip data={pipeline.data} current={step} />}
-        <MoreMenu hashtag={hashtag} path={path} />
+        <div className="staff-workspace-head">
+          <div className="staff-context">
+            <span className="staff-context-label">Staff workspace</span>
+            {scope === 'project' ? <span className="staff-event">Project</span> : (
+              pipeline && canUsePipeline(access)
+                ? <EventPicker hashtag={hashtag} path={path} single={eventLink} />
+                : eventLink
+            )}
+          </div>
+          {localDev && <span className="staff-local-badge">Local development</span>}
+        </div>
+        <div className="staff-navigation">
+          <div className="staff-nav-group">
+            <span className="staff-nav-label">Workflow</span>
+            <StepStrip data={pipeline?.data} current={step} path={path} event={hashtag} showSteps={canUsePipeline(access)} />
+          </div>
+          <StaffLinks label="Event tools" links={eventTools} path={path} event={hashtag} />
+          <StaffLinks label="Project" links={projectTools} path={path} event={hashtag} />
+        </div>
       </header>
       <div className="wrap staff-body">
-        <h1 className={named ? 'sr-only' : 'display display-m staff-title'}>{title}</h1>
+        <div className="staff-screen-heading">
+          <h1 className="display staff-title">{title}</h1>
+          {intro && <p className="muted">{intro}</p>}
+        </div>
         {children}
       </div>
     </main>
@@ -89,44 +107,23 @@ function EventPicker({ hashtag, path, single }: { hashtag: string; path: string;
   )
 }
 
-function MoreMenu({ hashtag, path }: { hashtag: string; path: string }) {
-  const access = useContext(StaffAccessContext)
-  const [open, setOpen] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
-  const close = useCallback(() => setOpen(false), [])
-  useDismiss(open, close, box)
-
-  const screens = [
-    { to: '/staff', label: 'Home' },
-    { to: '/staff/sync', label: 'Sync timeline' },
-  ]
-  if (canUsePipeline(access)) screens.push({ to: '/staff/wrapped', label: 'Wrapped' })
-  if (canViewSubmissions(access)) screens.push({ to: '/staff/uploads', label: 'All uploads' })
-  if (!localDev && access.kind === 'signed-in') screens.push({ to: '/staff/overview', label: 'Live overview' })
-  if (!localDev && canViewSubmissions(access)) screens.push({ to: '/staff/submissions', label: 'Submissions' })
-  if (!localDev && access.kind === 'signed-in' && access.session.can_manage_access) {
-    screens.push({ to: '/staff/access', label: 'Access' })
-  }
-
+function StaffLinks({ label, links, path, event }: {
+  label: string
+  links: { to: string; label: string }[]
+  path: string
+  event: string
+}) {
+  if (!links.length) return null
   return (
-    <div className="staff-menu" ref={box}>
-      <button type="button" className="staff-menu-button" aria-expanded={open} onClick={() => setOpen(!open)}>
-        More <span aria-hidden>▾</span>
-      </button>
-      {open && (
-        <nav className="staff-menu-list" aria-label="More staff screens">
-          {screens.map((screen) => (
-            <Link
-              key={screen.to}
-              to={withEvent(screen.to, hashtag)}
-              aria-current={path === screen.to ? 'page' : undefined}
-              onClick={close}
-            >
-              {screen.label}
-            </Link>
-          ))}
-        </nav>
-      )}
+    <div className="staff-nav-group">
+      <span className="staff-nav-label">{label}</span>
+      <nav className="staff-nav-links" aria-label={label}>
+        {links.map((link) => (
+          <Link key={link.to} to={withEvent(link.to, event)} aria-current={path === link.to ? 'page' : undefined}>
+            {link.label}
+          </Link>
+        ))}
+      </nav>
     </div>
   )
 }
