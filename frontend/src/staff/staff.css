@@ -11,166 +11,37 @@
 }
 
 .staff-bar {
-  margin-bottom: clamp(1.25rem, 3vw, 2rem);
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  background: var(--surface);
-}
-
-.staff-compact-bar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: .55rem 1rem;
-  padding-block: .6rem;
+  gap: 0.75rem 1.5rem;
+  padding: 0.75rem 0;
   margin-bottom: 1rem;
   border-bottom: 1px solid var(--line);
 }
 
-.staff-compact-event { min-width: 0; }
-.staff-compact-event .staff-event {
-  display: block;
+.staff-event {
   overflow: hidden;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 1rem;
-}
-
-.staff-compact-more { position: relative; justify-self: end; }
-.staff-compact-more summary {
-  display: list-item;
-  min-height: 2.75rem;
-  padding: .65rem .75rem;
-  color: var(--text-2);
-  cursor: pointer;
-}
-.staff-compact-more summary:hover { color: var(--text); }
-
-.staff-compact-menu {
-  position: absolute;
-  z-index: 20;
-  top: 100%;
-  right: 0;
-  display: grid;
-  gap: .6rem;
-  min-width: min(15rem, 85vw);
-  padding: .7rem;
-  border: 1px solid var(--line);
-  border-radius: .9rem;
-  background: var(--surface-2);
-  box-shadow: 0 12px 30px rgb(0 0 0 / .45);
-}
-.staff-compact-menu .staff-nav-group { grid-template-columns: minmax(0, 1fr); }
-.staff-compact-menu .staff-nav-links { display: grid; }
-
-@media (max-width: 760px) {
-  .staff-compact-bar { grid-template-columns: minmax(0, 1fr) auto; }
-  .staff-compact-bar .strip { grid-column: 1 / -1; grid-row: 2; }
-  .staff-compact-more { grid-column: 2; grid-row: 1; }
-  .staff-compact-bar .strip-step { padding-inline: .5rem; }
-}
-
-.staff-workspace-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 0.6rem 1rem;
-  padding: clamp(0.9rem, 2vw, 1.4rem);
-  border-bottom: 1px solid var(--line);
-}
-
-.staff-context {
-  display: grid;
-  gap: 0.3rem;
-  min-width: 0;
-}
-
-.staff-context-label,
-.staff-nav-label {
-  color: var(--text-2);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-}
-
-.staff-event {
-  color: var(--text);
-  font-weight: 750;
-  font-size: clamp(1.05rem, 2.4vw, 1.35rem);
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-
-a.staff-event:hover {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
 }
 
 .staff .staff-event-picker {
+  justify-self: start;
   max-width: 100%;
 }
 
-.staff-local-badge {
-  padding: 0.27rem 0.6rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  color: var(--text-2);
-  font-size: 0.75rem;
-  font-weight: 650;
+.staff-menu {
+  position: relative;
+  grid-column: 3;
+  justify-self: end;
 }
 
-.staff-navigation {
-  display: grid;
-  gap: 0.35rem;
-  padding: 0.55rem clamp(0.9rem, 2vw, 1.4rem);
-}
-
-.staff-nav-group {
-  display: grid;
-  grid-template-columns: 7rem minmax(0, 1fr);
-  align-items: center;
-  gap: 0.3rem 0.75rem;
-}
-
-.staff-nav-links,
-.strip ol {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.15rem 0.35rem;
-}
-
-.staff-nav-links a,
-.strip-step {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-height: 2.75rem;
-  padding: 0.4rem 0.7rem;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  color: var(--text-2);
-  font-size: 0.9rem;
-  font-weight: 650;
-  text-decoration: none;
-}
-
-.staff-nav-links a:hover,
-.strip-step:hover {
-  color: var(--text);
-  background: var(--surface-2);
-}
-
-.staff :is(.staff-nav-links a, .strip-step)[aria-current] {
-  border-color: var(--violet);
-  background: rgb(110 96 238 / 0.15);
-  color: var(--text);
-}
-
+.staff-menu-button,
 .text-button {
-  justify-self: start;
   padding: 0.4rem 0.2rem;
   border: 0;
   background: none;
@@ -178,12 +49,17 @@ a.staff-event:hover {
   font: 600 0.9rem var(--body);
   cursor: pointer;
   touch-action: manipulation;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
+.staff-menu-button:hover,
 .text-button:hover:not(:disabled) {
   color: #fff;
+}
+
+.text-button {
+  justify-self: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .text-button:disabled {
@@ -191,25 +67,53 @@ a.staff-event:hover {
   cursor: not-allowed;
 }
 
+.staff-menu-list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 0.4rem);
+  right: 0;
+  display: grid;
+  min-width: 12rem;
+  padding: 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-2);
+  box-shadow: 0 12px 30px rgb(0 0 0 / 0.45);
+}
+
+.staff-menu-list a {
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.staff-menu-list a:hover,
+.staff-menu-list a[aria-current='page'] {
+  background: rgb(255 255 255 / 0.1);
+}
+
 .staff-body {
   display: grid;
   gap: 1rem;
 }
 
-.staff-screen-heading {
-  display: grid;
-  gap: 0.45rem;
-}
-
-.staff-screen-heading p {
-  max-width: 68ch;
-}
-
 .staff-title {
   margin: 0;
-  font-size: clamp(1.65rem, 4vw, 2.65rem);
-  overflow-wrap: anywhere;
 }
+
+/* What comes next, above the upload form so it never covers the form's own button. */
+.staff-onward {
+  display: flex;
+  justify-content: center;
+}
+
+.staff-onward p {
+  margin: 0;
+  padding: 0.8rem 1.25rem;
+}
+
 .staff-wrapped-grid {
   display: grid;
   grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
@@ -408,11 +312,45 @@ a.staff-event:hover {
 }
 
 /* The three steps: Upload, Select, Video. */
+.strip {
+  grid-column: 2;
+}
+
 .strip ol {
+  display: flex;
+  gap: 0.25rem;
   margin: 0;
-  padding: 0;
+  padding: 0.25rem;
+  border-radius: 999px;
+  background: var(--surface);
   list-style: none;
 }
+
+.strip-step {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 1rem 0.4rem 0.45rem;
+  border-radius: 999px;
+  color: var(--text-2);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color var(--fast) var(--ease-out),
+    color var(--fast) var(--ease-out);
+}
+
+.strip-step:hover {
+  color: #fff;
+}
+
+.strip-step[aria-current='step'] {
+  background: var(--surface-2);
+  color: #fff;
+}
+
 .strip-dot {
   flex: none;
   display: grid;
@@ -604,39 +542,18 @@ a.staff-event:hover {
 
 /* ================================================================ Upload */
 
-.footage-workspace {
+.footage-upload {
   display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  align-items: start;
-  gap: clamp(1.25rem, 3vw, 2.5rem);
+  gap: 0.75rem;
+  width: min(100%, 40rem);
+  justify-self: center;
 }
 
-.footage-upload,
-.footage-library {
-  min-width: 0;
-  display: grid;
-  gap: 1rem;
+.footage-upload > p {
+  margin: 0;
 }
 
-.footage-fan-link {
-  justify-self: start;
-  color: var(--text-2);
-  font-size: .875rem;
-  text-underline-offset: .2em;
-}
-
-.footage-next {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: .75rem 1rem;
-  padding: 1rem 1.25rem;
-  border: 1px solid var(--line);
-}
-
-.footage-next h2 { margin: 0 0 .25rem; font-size: 1rem; }
-
+/* The embedded upload form. */
 .footage-upload .upload-embedded { padding-bottom: 0; }
 .staff-upload-heading h2 { margin: 0 0 .35rem; font-size: 1.25rem; }
 .footage-upload .upload-stage h3 { margin: 0; font-size: 1rem; }
@@ -649,11 +566,8 @@ a.staff-event:hover {
   border-radius: .75rem;
   background: var(--surface-2);
 }
+.staff-upload-receipt h2 { margin: 0; font-size: 1rem; }
 .staff-upload-receipt p { margin: .25rem 0 0; color: var(--text-2); font-size: .875rem; }
-
-@media (max-width: 860px) {
-  .footage-workspace { grid-template-columns: minmax(0, 1fr); }
-}
 
 .footage-clips {
   display: grid;
@@ -669,7 +583,7 @@ a.staff-event:hover {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
   gap: 1.25rem;
 }
 
@@ -687,7 +601,7 @@ a.staff-event:hover {
 
 .footage-video {
   width: 100%;
-  aspect-ratio: 16 / 10;
+  aspect-ratio: 4 / 5;
   border-radius: 12px;
   background: #000;
   object-fit: contain;
@@ -948,21 +862,28 @@ a.staff-event:hover {
     grid-template-columns: 1fr;
   }
 
-  .staff-nav-group {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-    padding: 0.4rem 0;
+  /* The steps take their own row under the event and the menu. */
+  .staff-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .staff-nav-group + .staff-nav-group {
-    border-top: 1px solid var(--line);
+  .staff-menu {
+    grid-column: 2;
   }
 
-  .staff-nav-links a,
+  .strip {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    justify-self: center;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
   .strip-step {
-    padding-inline: 0.42rem;
+    padding-right: 0.7rem;
   }
 }
+
 .submission-card {
   min-width: 0;
   display: grid;
@@ -1037,7 +958,3 @@ a.staff-event:hover {
   opacity: .55;
   cursor: not-allowed;
 }
-
-.staff-upload-receipt h2 { margin: 0; font-size: 1rem; }
-
-.footage-next-status { display: flex; gap: .55rem; align-items: flex-start; }

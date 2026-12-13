@@ -27,7 +27,6 @@ export default function Select() {
       title="Choose"
       pipeline={pipeline}
       step="select"
-      compact
     >
       <StaffGate pipeline={pipeline}>{(data) => <SelectBody data={data} canEdit={canEdit} pipeline={pipeline} />}</StaffGate>
     </StaffShell>

@@ -53,8 +53,6 @@ export default function StaffReplay() {
   return (
     <StaffShell
       title="Replay"
-      intro="Turn the synced footage into a concert replay: who plays what, and from which phones. Fans see it once you publish."
-
     >
       <div className="rp-admin">
         {error && <p className="rp-error">{error}</p>}
@@ -82,7 +80,7 @@ export default function StaffReplay() {
                 </Link>
               )}
             </div>
-            {!view.has_sync && <p className="rp-dim">Run sync first (the Sync tab): the replay is built from its result.</p>}
+            {!view.has_sync && <p className="rp-dim">Run sync first (More, then Sync timeline): the replay is built from its result.</p>}
             {!view.can_recognize && (
               <p className="rp-dim">
                 Songs are not named automatically: no recognition service is set up on the server
