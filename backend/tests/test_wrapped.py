@@ -154,7 +154,7 @@ def test_acrcloud_uses_file_offsets_and_filters_low_scores():
     ]
 
 
-def test_soundboard_scan_is_shared_and_trimmed_to_each_clip(tmp_path):
+def test_unscheduled_event_shares_soundboard_scan_and_trims_matches(tmp_path):
     class Provider:
         recorded = "1"
         linein = "2"
@@ -177,10 +177,6 @@ def test_soundboard_scan_is_shared_and_trimmed_to_each_clip(tmp_path):
     now = int(time.time())
     with db.connect(path) as conn:
         event = conn.execute("SELECT id FROM events").fetchone()["id"]
-        conn.execute(
-            "INSERT INTO wrapped_events (event_id, cutoff) VALUES (?, ?)",
-            (event, now + 60),
-        )
         add_clip(conn, event, "first", "test-fan", now - 5)
         add_clip(conn, event, "second", "other-fan", now - 5)
     reference = reference_file(tmp_path, event)

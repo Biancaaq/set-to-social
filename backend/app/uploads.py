@@ -136,15 +136,17 @@ def progress(clip: sqlite3.Row, store: LocalStorage) -> dict:
 
 
 @router.get("/events/{hashtag}")
-def get_event(hashtag: str, conn: Db) -> dict:
+def get_event(hashtag: str, conn: Db, request: Request) -> dict:
     event = find_event(conn, hashtag)
     return {
         "name": event["name"],
         "hashtag": event["hashtag"],
         "open": event["status"] == "open",
-        "wrapped_enabled": conn.execute(
+        "wrapped_enabled": request.app.state.wrapped_recognition
+        or conn.execute(
             "SELECT 1 FROM wrapped_events WHERE event_id = ?", (event["id"],)
-        ).fetchone() is not None,
+        ).fetchone()
+        is not None,
         "consent": {"version": CONSENT_VERSION, "text": CONSENT_TEXT},
         "limits": {
             "extensions": sorted(EXTENSIONS),
