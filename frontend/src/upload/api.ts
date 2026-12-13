@@ -2,6 +2,7 @@ export type EventInfo = {
   name: string
   hashtag: string
   open: boolean
+  wrapped_enabled?: boolean
   consent: { version: string; text: string }
   limits: {
     extensions: string[]

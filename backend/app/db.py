@@ -93,6 +93,32 @@ CREATE TABLE IF NOT EXISTS clips (
 
 CREATE INDEX IF NOT EXISTS clips_by_contributor ON clips (contributor_id);
 
+CREATE TABLE IF NOT EXISTS wrapped_events (
+    event_id INTEGER PRIMARY KEY REFERENCES events(id),
+    cutoff INTEGER NOT NULL,
+    snapshot TEXT
+);
+
+-- A remote scan can serve many clips when they share the same reference audio.
+CREATE TABLE IF NOT EXISTS music_scans (
+    key TEXT PRIMARY KEY,
+    container TEXT NOT NULL,
+    region TEXT NOT NULL,
+    remote_id TEXT,
+    status TEXT NOT NULL DEFAULT 'pending',
+    matches TEXT NOT NULL DEFAULT '[]',
+    due INTEGER NOT NULL DEFAULT 0,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    submitted_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS wrapped_clips (
+    clip_id TEXT PRIMARY KEY REFERENCES clips(id) ON DELETE CASCADE,
+    status TEXT NOT NULL,
+    matches TEXT NOT NULL DEFAULT '[]',
+    completed_at INTEGER
+);
+
 -- Staff's manual correction to where sync placed a clip (spec IV-5). Kept apart from the
 -- sync result so running sync again doesn't lose it. A clip with no row has no nudge.
 CREATE TABLE IF NOT EXISTS clip_nudges (
@@ -269,6 +295,10 @@ def _init(path: Path) -> None:
         for column in ("preview_key", "audio_key"):
             if column not in clip_columns:
                 conn.execute(f"ALTER TABLE clips ADD COLUMN {column} TEXT")
+        if "wrapped_consent" not in clip_columns:
+            conn.execute("ALTER TABLE clips ADD COLUMN wrapped_consent INTEGER NOT NULL DEFAULT 0")
+        if "uploaded_at" not in clip_columns:
+            conn.execute("ALTER TABLE clips ADD COLUMN uploaded_at INTEGER")
         # renders made before staff could choose segments have neither column.
         render_columns = {
             row["name"] for row in conn.execute("PRAGMA table_info(renders)")

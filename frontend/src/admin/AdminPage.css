@@ -205,3 +205,13 @@
   font-size: 0.875rem;
   font-weight: 600;
 }
+.wrapped-schedule-fields {
+  display: grid;
+  justify-items: start;
+  gap: 0.6rem;
+}
+
+.wrapped-schedule-fields label {
+  display: grid;
+  gap: 0.25rem;
+}

@@ -128,6 +128,23 @@
   position: relative;
 }
 
+.wr-ranking {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+  padding-inline-start: 1.5rem;
+}
+
+.wr-ranking li {
+  padding-inline-start: 0.3rem;
+  overflow-wrap: anywhere;
+}
+
+.wr-ranking span {
+  display: block;
+  font-size: 0.875rem;
+}
+
 .wr-kicker {
   margin: 0;
   font-weight: 700;

@@ -106,27 +106,37 @@ const CARDS: Card[] = [
 ]
 
 export default function Wrapped() {
+  return <WrappedStory cards={CARDS} title={w.handle} subtitle={`#${EVENT.hashtag} · ${EVENT.date}`} sample />
+}
+
+export function WrappedStory({ cards, title, subtitle, sample = false }: {
+  cards: Card[]; title: string; subtitle: string; sample?: boolean
+}) {
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
   const held = useRef<number | null>(null)
 
-  const go = (step: number) => setIndex((i) => Math.max(0, Math.min(CARDS.length - 1, i + step)))
+  const active = Math.min(index, cards.length - 1)
+  const go = (step: number) => setIndex((i) => Math.max(0, Math.min(cards.length - 1, i + step)))
 
   // Move on by itself, unless held down or on the last card.
   useEffect(() => {
-    if (paused || index === CARDS.length - 1) return
-    const timer = window.setTimeout(() => setIndex((i) => i + 1), CARD_MS)
+    if (!sample || paused || active === cards.length - 1) return
+    const timer = window.setTimeout(() => setIndex(active + 1), CARD_MS)
     return () => window.clearTimeout(timer)
-  }, [index, paused])
+  }, [active, paused, cards.length, sample])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight' || e.key === ' ') go(1)
-      if (e.key === 'ArrowLeft') go(-1)
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' ||
+          (sample && e.key === ' ' && e.target === document.body)) {
+        const step = e.key === 'ArrowLeft' ? -1 : 1
+        setIndex(i => Math.max(0, Math.min(cards.length - 1, i + step)))
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [cards.length, sample])
 
   // Tap the left third to go back, elsewhere to go on; hold to pause; swipe also works.
   const down = (e: PointerEvent<HTMLDivElement>) => {
@@ -143,37 +153,35 @@ export default function Wrapped() {
     go(e.clientX - box.left < box.width / 3 ? -1 : 1)
   }
 
-  const card = CARDS[index]
+  const card = cards[active]
 
   return (
     <main className="wrapped">
       <ClipArt seed={4} className="wrapped-backdrop" live={false} />
       <div className="wrapped-phone" style={{ '--bg': card.bg, '--ink': card.ink } as CSSProperties}>
         <div className="wr-bars" aria-hidden>
-          {CARDS.map((c, i) => (
-            <span key={c.label} className={i < index ? 'is-done' : i === index ? 'is-now' : ''}>
-              <i style={{ animationDuration: `${CARD_MS}ms`, animationPlayState: paused ? 'paused' : 'running' }} />
+          {cards.map((c, i) => (
+            <span key={c.label} className={i < active ? 'is-done' : i === active ? 'is-now' : ''}>
+              <i style={{ animationDuration: `${CARD_MS}ms`, animationPlayState: paused || !sample ? 'paused' : 'running' }} />
             </span>
           ))}
         </div>
         <header className="wr-head">
           <span className="wr-avatar" aria-hidden>
-            {w.handle[1].toUpperCase()}
+            {title.replace(/^@/, '').slice(0, 1).toUpperCase()}
           </span>
           <span>
-            <strong>{w.handle}</strong>
-            <small>
-              #{EVENT.hashtag} · {EVENT.date}
-            </small>
+            <strong>{title}</strong>
+            <small>{subtitle}</small>
           </span>
-          <Link to="/" className="wr-close" aria-label="Close">
+          <Link to={sample ? '/' : '/my-videos'} className="wr-close" aria-label="Close">
             ×
           </Link>
         </header>
 
         <div
           className="wr-card"
-          key={index}
+          key={active}
           onPointerDown={down}
           onPointerUp={up}
           onPointerCancel={() => {
@@ -182,25 +190,25 @@ export default function Wrapped() {
           }}
           role="group"
           aria-roledescription="story card"
-          aria-label={`${index + 1} of ${CARDS.length}: ${card.label}`}
+          aria-label={`${active + 1} of ${cards.length}: ${card.label}`}
         >
           {card.body}
         </div>
 
         <footer className="wr-foot">
-          <span className="demo-note">Sample Wrapped</span>
-          {index === CARDS.length - 1 ? (
+          {sample ? <span className="demo-note">Sample Wrapped</span> : <span>{active + 1} / {cards.length}</span>}
+          {sample && active === cards.length - 1 ? (
             <Pill size="sm" disabled title="Video export isn't built yet">
               Share as video
             </Pill>
-          ) : (
+          ) : active < cards.length - 1 && (
             <Pill size="sm" variant="ghost" onClick={() => go(1)}>
               Next
             </Pill>
           )}
         </footer>
       </div>
-      <p className="wrapped-hint">Tap to go on · hold to pause · arrow keys work too</p>
+      <p className="wrapped-hint">{sample ? 'Tap to go on · hold to pause · arrow keys work too' : 'Tap, swipe, or use the arrow keys to browse'}</p>
     </main>
   )
 }

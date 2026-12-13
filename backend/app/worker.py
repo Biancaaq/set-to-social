@@ -18,11 +18,13 @@ from contextlib import closing
 from pathlib import Path
 
 from app import compress, db, edit, prepare
+from app.acrcloud import Scanning
 from app.db import connect, now
 from app.lock import lock_file
 from app.settings import data_dir
 from app.storage import LocalStorage
 from app.sync.report import run_event_sync
+from app.wrapped_worker import WrappedWorker
 
 log = logging.getLogger(__name__)
 
@@ -399,10 +401,21 @@ def main(*, local: bool = False) -> int:
         db.init(root / "app.db")
         log.info("Worker started for %s", root)
         worker = Worker(root / "app.db", LocalStorage(root / "uploads"), local=local)
+        recognition = None
+        if not local:
+            try:
+                if provider := Scanning.configured():
+                    recognition = WrappedWorker(worker.db_path, worker.storage, provider)
+                    recognition.start()
+            except ValueError:
+                log.error("Festival Wrapped settings are invalid. Recognition is disabled.")
         try:
             worker.serve(threading.Event())
         except KeyboardInterrupt:
             log.info("Worker stopped. An unfinished job starts again next time.")
+        finally:
+            if recognition:
+                recognition.stop()
     return 0
 
 
