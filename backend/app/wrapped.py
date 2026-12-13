@@ -240,11 +240,12 @@ def recap(
     ).fetchall()
     placements = clip_placements(request.app.state.db_path.parent, event["id"])
     response.headers["Cache-Control"] = "private, no-store"
+    enabled = request.app.state.wrapped_recognition or event["cutoff"] is not None
     return {
         "event": event["name"],
-        "enabled": event["cutoff"] is not None,
+        "enabled": enabled,
         "clip_count": len(rows),
-        "pending": sum(map(pending, rows)) if event["cutoff"] is not None else 0,
+        "pending": sum(map(pending, rows)) if enabled else 0,
         "failed": sum(row["status"] == "failed" for row in rows),
         "matched": sum(bool(json.loads(row["matches"] or "[]")) for row in rows),
         "artists": rankings(rows, "artists", placements=placements),

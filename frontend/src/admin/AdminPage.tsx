@@ -402,7 +402,7 @@ function WrappedSchedule({ hashtag }: { hashtag: string }) {
       <label>Event time zone <input value={timezone} onChange={e => setTimezone(e.target.value)} required placeholder="Europe/Bucharest" /></label>
       <label>Upload cutoff <input type="datetime-local" value={cutoff} onChange={e => setCutoff(e.target.value)} /></label>
       <p className="admin-muted">Leave the cutoff empty to use noon the day after the event.</p>
-      <button type="submit" disabled={busy}>{saved === null ? 'Enable Wrapped' : 'Update cutoff'}</button>
+      <button type="submit" disabled={busy}>{saved === null ? 'Schedule festival highlights' : 'Update cutoff'}</button>
     </form>}
   </section>
 }

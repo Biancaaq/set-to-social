@@ -52,11 +52,11 @@ class WrappedWorker:
         with closing(connect(self.path)) as conn:
             now = int(time.time())
             wrapped.publish(conn, now, self.grace, self.minimum, self.coverage)
-            events = conn.execute("SELECT event_id FROM wrapped_events").fetchall()
+            events = conn.execute("SELECT id FROM events").fetchall()
             for event in events:
                 if self.stop_event.is_set():
                     break
-                self.process_event(conn, event["event_id"], now)
+                self.process_event(conn, event["id"], now)
             wrapped.publish(
                 conn, int(time.time()), self.grace, self.minimum, self.coverage
             )
@@ -67,6 +67,8 @@ class WrappedWorker:
             " ORDER BY c.uploaded_at, c.id",
             (event_id,),
         ).fetchall()
+        if not rows:
+            return
         reference = reference_file(self.path.parent, event_id)
         placements = wrapped.clip_placements(self.path.parent, event_id)
         ref_available = reference.is_file()

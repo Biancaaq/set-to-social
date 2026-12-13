@@ -6,7 +6,7 @@ import sqlite3
 import time
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request, Response
 
 from app.db import get_db
 from app.staff_auth import Identity
@@ -33,6 +33,7 @@ def discard(conn: Db, session: str | None) -> None:
 @router.get("")
 def list_clips(
     conn: Db,
+    request: Request,
     response: Response,
     identity: Annotated[Identity | None, Depends(require_upload_email)],
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
@@ -79,9 +80,11 @@ def list_clips(
         "clips": [
             dict(row)
             | {
+                "wrapped_enabled": request.app.state.wrapped_recognition
+                or bool(row["wrapped_enabled"]),
                 "video_url": f"/api/clips/{row['id']}/preview"
                 if row["status"] in PLAYABLE
-                else None
+                else None,
             }
             for row in rows[:LIMIT]
         ],
