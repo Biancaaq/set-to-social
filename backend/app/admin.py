@@ -173,14 +173,16 @@ def draft_summary(conn: sqlite3.Connection, render: sqlite3.Row) -> dict:
 @router.get("/events/{hashtag}")
 def dashboard(
     hashtag: str, conn: Db, request: Request, response: Response,
-    view: Literal["wrapped", "analytics"] | None = None
+    view: Literal["wrapped", "analytics"] | None = None,
+    genre: Annotated[str | None, Query(max_length=100)] = None,
+    metric: Literal["contributors", "clips", "time"] = "contributors",
 ) -> dict:
     event = find_event(conn, hashtag)
     if view == "wrapped":
         return wrapped.schedule_status(event["hashtag"], conn, request)
     if view == "analytics":
         response.headers["Cache-Control"] = "private, no-store"
-        return audience_analytics.summarize(conn, event)
+        return audience_analytics.summarize(conn, event, genre=genre, metric=metric)
     local = request.app.state.local
     worker_running, has_ffmpeg = worker_state(conn)
     rows = conn.execute(

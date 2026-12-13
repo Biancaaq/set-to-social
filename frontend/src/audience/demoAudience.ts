@@ -11,6 +11,8 @@ const catalog = [
   { artist: 'Quavo', scene: 'international', tracks: ['WORKIN ME', 'HOTEL LOBBY'] },
 ] as const
 
+const genreByArtist = ['Dance', 'Hip-hop', 'Trap', 'Trap', 'R&B', 'Hip-hop'] as const
+
 const ageBands = ['18-24', '25-34', '35-44', '45-54', '55-64', '65+'] as const
 const random = (() => {
   let seed = 134892
@@ -19,11 +21,11 @@ const random = (() => {
     return seed / 4294967296
   }
 })()
-type Recording = { artist: string; track: string; seconds: number; scene: 'ro' | 'international' }
+type Recording = { artist: string; track: string; genre: string; seconds: number; scene: 'ro' | 'international' }
 type Profile = { id: string; ageBand: typeof ageBands[number] | null; promotional: boolean; clips: Recording[] }
 function recording(index: number, track: number, seconds: number): Recording {
   const entry = catalog[index]
-  return { artist: entry.artist, track: entry.tracks[track], seconds, scene: entry.scene }
+  return { artist: entry.artist, track: entry.tracks[track], genre: genreByArtist[index], seconds, scene: entry.scene }
 }
 
 const demoProfile: Profile = {
@@ -70,17 +72,11 @@ export const demoWrapped = {
   },
 }
 
-export const demoAudienceSummary = {
+const totals = {
   event: demoEvent,
   contributors: profiles.length,
   match_contributors: profiles.length,
   matched_clips: profiles.reduce((sum, p) => sum + p.clips.length, 0),
-  artists: sorted(catalog.map(({artist}) => ({
-    name: artist, value: profiles.filter(p => p.clips.some(c => c.artist === artist)).length,
-  }))),
-  tracks: sorted<TrackRank>(catalog.flatMap(({artist, tracks}) => tracks.map(name => ({
-    name, artist, value: profiles.filter(p => p.clips.some(c => c.artist === artist && c.track === name)).length,
-  })))).slice(0, 8),
   age_bands: ageBands.map(name => ({ name, value: profiles.filter(p => p.ageBand === name).length })),
   promotion: {
     opted_in: profiles.filter(p => p.promotional).length,
@@ -88,4 +84,40 @@ export const demoAudienceSummary = {
       p.clips.reduce((total, c) => total + (c.scene === 'ro' ? c.seconds : -c.seconds), 0) > 0).length,
   },
   minimum_group: 5,
+}
+
+
+export type AnalyticsMetric = 'contributors' | 'clips' | 'time'
+export type AnalyticsRank = Rank & { artist?: string; clips: number; seconds: number }
+
+export function getDemoAudience(genre: string, metric: AnalyticsMetric) {
+  function rank(kind: 'genre' | 'artist' | 'track', limit: number) {
+    const groups = new Map<string, { row: AnalyticsRank; people: Set<string> }>()
+    for (const profile of profiles) {
+      for (const clip of profile.clips) {
+        if (genre && clip.genre.toLowerCase() !== genre) continue
+        const artist = kind === 'track' ? clip.artist : undefined
+        const name = kind === 'track' ? clip.track : kind === 'artist' ? clip.artist : clip.genre
+        const key = JSON.stringify([artist, name])
+        let group = groups.get(key)
+        if (!group) {
+          group = { row: { name, artist, value: 0, clips: 0, seconds: 0 }, people: new Set() }
+          groups.set(key, group)
+        }
+        group.people.add(profile.id)
+        group.row.clips++
+        group.row.seconds += clip.seconds
+      }
+    }
+    const field = metric === 'time' ? 'seconds' : metric === 'clips' ? 'clips' : 'value'
+    return [...groups.values()].map(({ row, people }) => ({ ...row, value: people.size }))
+      .sort((a, b) => b[field] - a[field] || a.name.localeCompare(b.name)).slice(0, limit)
+  }
+  return {
+    ...totals,
+    genre_options: [...new Set(genreByArtist)].sort().map(name => ({ id: name.toLowerCase(), name })),
+    genres: rank('genre', 12),
+    artists: rank('artist', 10),
+    tracks: rank('track', 8),
+  }
 }
