@@ -160,6 +160,7 @@ article ul,article ol{list-style:none;margin:0;padding:0}
 #choose{right:34px;bottom:34px;display:grid;justify-items:center;gap:9px;font-size:14px;font-weight:700;text-shadow:0 1px 6px #000}
 #choose svg{width:92px;height:92px;max-width:none;padding:25px;border-radius:50%;background:var(--violet);fill:white;transition:transform .2s}
 #choose:hover svg{transform:scale(1.06)}
+.demo .watch{right:34px;top:34px;font-size:18px;font-weight:700;text-shadow:0 1px 6px #000}
 .demo video{inset:0;width:100%;height:100%;background:black;z-index:2}
 .demo [role=alert]{left:34px;top:32px}
 
@@ -230,6 +231,7 @@ article ul,article ol{list-style:none;margin:0;padding:0}
   #choose{left:44px;right:auto;bottom:60px;font-size:27px}
   #choose svg{width:140px;height:140px;padding:38px}
   .demo video{object-fit:contain}
+  .demo .watch{right:44px;top:44px;font-size:32px}
   .live h2{font-size:120px;left:44px}
   .live p{top:330px;bottom:auto;left:44px;width:640px;font-size:32px}
   .live a{top:460px;bottom:auto;left:44px;font-size:32px}

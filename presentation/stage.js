@@ -4,6 +4,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const strips = [...document.querySelectorAll('.strip')];
 const site = 'https://set-to-social.thrivesolution.ro/';
 const report = 'https://newsroom.spotify.com/2026-02-10/spotify-q4-2025-earnings/';
+const demo = 'https://youtu.be/CMoIJv2x-Ro';
 const host = new URL(site).host;
 const link = '<a class="in" href="'+site+'" target="_blank" rel="noopener">'+host+'</a>';
 const loop = name => '<video src="assets/'+name+'.mp4" poster="assets/'+name+'-poster.webp" muted loop playsinline preload="auto"></video>';
@@ -60,7 +61,8 @@ const slides = [
       +'<figure class="fest"><video class="phone" src="assets/festival-wrapped.mp4" poster="assets/festival-wrapped-poster.webp" muted loop playsinline preload="auto"></video>'
       +'<figcaption><h3>Festival<br>Wrapped</h3><p>Your night, from<br>your own clips.</p></figcaption></figure>'},
   {screen:2, label:'Demo', kind:'demo', room:'#5a41e0', title:'Watch<br><span>it work</span>',
-    body:'<button id="choose" class="in"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>Choose demo video</button><input type="file" accept="video/*" hidden><video controls playsinline hidden></video><p role="alert"></p>'},
+    body:'<button id="choose" class="in"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>Choose demo video</button><input type="file" accept="video/*" hidden><video controls playsinline hidden></video><p role="alert"></p>'
+      +'<a class="watch in" href="'+demo+'" target="_blank" rel="noopener">Watch on YouTube</a>'},
   {screen:0, label:'Ready to deploy', kind:'live', room:'#4a3ff0', title:'Try it<br><span>today</span>',
     body:'<p class="in">SetToSocial is live, and you’re invited. Open the site and upload your clips.</p>'+link
       +'<div class="code"><img src="assets/site-qr.svg" alt="QR code for '+host+'"></div>'},
