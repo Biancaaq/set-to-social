@@ -29,7 +29,7 @@ const matches = (clip: Clip, filter: Filter) =>
   filter === 'all' || (filter === 'attention' ? needsLook(clip) : isProcessing(clip))
 
 const EMPTY: Record<Filter, string> = {
-  all: 'No clips yet. Add some above, or share the fan page.',
+  all: 'No clips yet. Add footage here or share the fan upload page.',
   attention: 'Nothing needs a look.',
   processing: 'Nothing is being processed.',
 }
@@ -44,16 +44,16 @@ export default function Footage() {
     >
       <StaffGate pipeline={pipeline}>
         {(data) => (
-          <>
-            <Onward data={data} />
+          <div className="footage-workspace">
             <div className="footage-upload">
               <UploadPage key={data.event.hashtag} hashtag={data.event.hashtag} embedded onClipSent={pipeline.refresh} />
-              <p className="muted">
-                Fans upload at <a href={`/e/${encodeURIComponent(data.event.hashtag)}`}>/e/{data.event.hashtag}</a>.
-              </p>
+              <a className="footage-fan-link" href={`/e/${encodeURIComponent(data.event.hashtag)}`}>Open the fan upload page</a>
             </div>
-            <ClipList clips={data.clips} />
-          </>
+            <div className="footage-library">
+              <Onward data={data} />
+              <ClipList key={data.event.hashtag} clips={data.clips} />
+            </div>
+          </div>
         )}
       </StaffGate>
     </StaffShell>
@@ -62,21 +62,24 @@ export default function Footage() {
 
 /** Where uploading leads: a button as soon as there is something to choose or watch. */
 function Onward({ data }: { data: Dashboard }) {
+  const counts = countClips(data.clips)
   const to = data.drafts.length ? '/staff/review' : data.videos.length ? '/staff/video' : null
-  const status = preparationText(data) ?? (data.clips.length ? data.blocked : null)
-  if (!to && !status) return null
+  const status = to
+    ? data.drafts.length ? 'A draft is ready to review.' : 'Your rendered video is ready.'
+    : counts.processing ? 'Clips are processing. You can add more while you wait.'
+      : preparationText(data) ?? (counts.total ? data.blocked : null) ?? 'Add clips to start preparing a draft.'
   return (
-    <div className="staff-onward">
-      {to ? (
-        <PillLink to={withEvent(to)} variant="violet" size="lg">
-          {data.drafts.length ? 'Choose shots →' : 'Watch the video →'}
+    <section className="card footage-next" aria-label="Next step">
+      <div>
+        <h2>Next step</h2>
+        <p className="muted" role="status">{status}</p>
+      </div>
+      {to && (
+        <PillLink to={withEvent(to, data.event.hashtag)} variant="violet">
+          {data.drafts.length ? 'Choose shots' : 'Watch the video'}
         </PillLink>
-      ) : (
-        <p className="card" role="status">
-          {status}
-        </p>
       )}
-    </div>
+    </section>
   )
 }
 
@@ -90,7 +93,7 @@ function ClipList({ clips }: { clips: Clip[] }) {
   return (
     <section aria-labelledby="clips-title" className="footage-clips">
       <h2 id="clips-title" className="display display-m">
-        Clips <span className="muted">({counts.total})</span>
+        Event footage <span className="muted">({counts.total})</span>
       </h2>
       {filtering && <SegmentedTabs tabs={FILTERS} value={filter} onChange={setFilter} label="Filter clips" idPrefix="footage" />}
       <div id="footage-panel" role={filtering ? 'tabpanel' : undefined} aria-labelledby={filtering ? `footage-tab-${filter}` : undefined}>
@@ -131,7 +134,7 @@ function ClipCard({ clip }: { clip: Clip }) {
           {clip.duration_s !== null && ` · ${formatLength(clip.duration_s)}`}
         </span>
         <span className="footage-chips">
-          {status.label !== 'Ready' && <span className={`chip ${status.chip}`}>{status.label}</span>}
+          <span className={`chip ${status.chip || 'chip-muted'}`}>{status.label}</span>
           {clip.used_seconds !== null && (
             <span className="chip chip-violet">In the latest video: {clip.used_seconds.toFixed(1)} s</span>
           )}

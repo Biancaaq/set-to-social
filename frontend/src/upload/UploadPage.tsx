@@ -148,8 +148,11 @@ export default function UploadPage({ hashtag, embedded = false, onClipSent }: {
     ...(emailReady ? [] : ['verify your email']),
   ]
   const selectedCount = items.filter(item => item.state === 'selected').length
+  const visibleItems = embedded ? items.filter(item => item.state !== 'done') : items
+  const failedCount = embedded ? visibleItems.filter(item => item.state === 'failed').length : 0
   const checking = items.some(item => item.state === 'checking')
   const uploading = items.some(item => ['queued', 'uploading', 'reconnecting', 'offline'].includes(item.state))
+  const showDetails = !embedded || selectedCount > 0 || uploading || failedCount > 0 || confirming
   const canSend = event.open && selectedCount > 0 && !checking && !uploading && !confirming && missing.length === 0
 
   async function sendSelected() {
@@ -239,8 +242,13 @@ export default function UploadPage({ hashtag, embedded = false, onClipSent }: {
 
       <section className="upload-card upload-flow" aria-label="Submit footage">
         <section className="upload-stage">
-          <UploadStage number="01" title="Choose videos"
-            description="Add clips now. Nothing is sent until you complete the steps below and tap Upload." />
+          {embedded ? (
+            <header className="staff-upload-heading">
+              <h2>Add footage</h2>
+              <p className="upload-muted">Choose files first, then add credit and confirm the upload.</p>
+            </header>
+          ) : <UploadStage number="01" title="Choose videos"
+            description="Add clips now. Nothing is sent until you complete the steps below and tap Upload." />}
           <DropZone enabled={event.open} onDrop={addFiles}>
             <label className={event.open ? 'pill pill-primary pill-lg upload-pick' : 'pill pill-primary pill-lg upload-pick is-disabled'}>
               <input
@@ -250,32 +258,35 @@ export default function UploadPage({ hashtag, embedded = false, onClipSent }: {
                 disabled={!event.open}
                 onChange={onPick}
               />
-              {items.length ? 'Add more videos' : 'Choose videos'}
+              {visibleItems.length || (embedded && sentCount > 0) ? 'Add more videos' : 'Choose videos'}
             </label>
           </DropZone>
           <p className="upload-muted upload-format-note">
             MP4 or MOV · {limits.min_seconds} seconds to {limits.max_seconds / 60} minutes · Up to{' '}
             {formatBytes(limits.max_bytes)} each
           </p>
-          {items.length > 0 && (
-            <ul className="upload-list">
-              {items.map(item => (
+          {visibleItems.length > 0 && (
+            <ul className="upload-list" aria-label={embedded ? 'Upload queue' : undefined}>
+              {visibleItems.map(item => (
                 <FileRow key={item.id} item={item}
-                  onRemove={() => setItems(list => list.filter(entry => entry.id !== item.id))} />
+                  onRemove={() => setItems(list => list.filter(entry => entry.id !== item.id))}
+                  onRetry={embedded && item.state === 'failed' && event.open && !uploading && !confirming
+                    ? () => update(item.id, { state: 'selected', message: undefined }) : undefined} />
               ))}
             </ul>
           )}
         </section>
 
-        {event.open && !localDev && <section className="upload-stage">
-          <UploadStage number="02" title="Verify your email" description="Use Google or get a sign-in link. No password needed." />
+        {event.open && showDetails && !localDev && <section className="upload-stage">
+          {embedded ? <h3>Verify your email</h3> :
+            <UploadStage number="02" title="Verify your email" description="Use Google or get a sign-in link. No password needed." />}
           <UploadEmail user={emailUser} onUser={setEmailUser} invite={invite}
             onInvite={setInvite} locked={uploading || confirming} />
           {emailUser && <p className="upload-stage-link"><Link to="/my-videos">See my uploaded videos</Link></p>}
         </section>}
-        {event.open && <form ref={detailsForm} className="upload-stage upload-details" onSubmit={event => event.preventDefault()}>
-          <UploadStage number={localDev ? '02' : '03'} title="Add your details"
-            description="We’ll use your Instagram username to credit any clip we publish." />
+        {event.open && showDetails && <form ref={detailsForm} className="upload-stage upload-details" onSubmit={event => event.preventDefault()}>
+          {embedded ? <h3>Credit and permission</h3> : <UploadStage number={localDev ? '02' : '03'} title="Add your details"
+            description="We’ll use your Instagram username to credit any clip we publish." />}
           <label className="upload-field">
             <span>Instagram username {verified && <strong className="upload-verified-tag">Verified</strong>}</span>
             <input required autoCapitalize="none" autoComplete="off" spellCheck={false} pattern="@?[A-Za-z0-9._]{1,30}"
@@ -295,7 +306,7 @@ export default function UploadPage({ hashtag, embedded = false, onClipSent }: {
             <span>{event.consent.text}</span>
           </label>
         </form>}
-        {event.open && <section className="upload-stage upload-submit">
+        {event.open && (!embedded || selectedCount > 0 || uploading || confirming) && <section className="upload-stage upload-submit">
           {selectedCount > 0 && missing.length > 0 && (
             <div className="upload-auth-note" role="status">
               <strong>Before uploading:</strong>
@@ -303,9 +314,14 @@ export default function UploadPage({ hashtag, embedded = false, onClipSent }: {
             </div>
           )}
           <Pill type="button" disabled={!canSend} onClick={() => void sendSelected()}>
-            {confirming ? 'Confirming invitation…' : selectedCount === 1 ? 'Upload 1 video' : selectedCount > 1 ? 'Upload ' + selectedCount + ' videos' : 'Upload videos'}
+            {embedded && uploading ? 'Uploading…' : confirming ? 'Confirming invitation…' : selectedCount === 1 ? 'Upload 1 video' : selectedCount > 1 ? 'Upload ' + selectedCount + ' videos' : 'Upload videos'}
           </Pill>
         </section>}
+
+        {embedded && sentCount > 0 && <div className="staff-upload-receipt" role="status">
+          <strong>{sentCount === 1 ? '1 clip uploaded' : `${sentCount} clips uploaded`}</strong>
+          <p>Track processing and play previews in the event footage list.</p>
+        </div>}
 
         {canOpenLibrary && sentCount > 0 && <section className="upload-complete">
           <div role="status">
@@ -404,7 +420,7 @@ function DropZone({
   )
 }
 
-function FileRow({ item, onRemove }: { item: Item; onRemove: () => void }) {
+function FileRow({ item, onRemove, onRetry }: { item: Item; onRemove: () => void; onRetry?: () => void }) {
   const pct = item.file.size ? Math.floor((item.sent / item.file.size) * 100) : 0
   const status = {
     checking: 'Checking…',
@@ -415,7 +431,7 @@ function FileRow({ item, onRemove }: { item: Item; onRemove: () => void }) {
     offline: `Waiting for signal… ${pct}%`,
     done: 'Sent',
     rejected: item.message,
-    failed: item.message,
+    failed: item.message ?? 'Upload failed.',
   }[item.state]
   const showBar = ['uploading', 'reconnecting', 'offline'].includes(item.state)
 
@@ -433,7 +449,8 @@ function FileRow({ item, onRemove }: { item: Item; onRemove: () => void }) {
       <p className="upload-item-status" aria-live="polite">
         {status}
       </p>
-      {['checking', 'selected', 'rejected'].includes(item.state) && (
+      {onRetry && <Pill type="button" size="sm" onClick={onRetry} aria-label={'Retry ' + item.file.name}>Retry</Pill>}
+      {(['checking', 'selected', 'rejected'].includes(item.state) || onRetry) && (
         <Pill type="button" variant="ghost" size="sm" onClick={onRemove} aria-label={'Remove ' + item.file.name}>Remove</Pill>
       )}
       {item.state === 'done' && item.clipId && item.token && (
