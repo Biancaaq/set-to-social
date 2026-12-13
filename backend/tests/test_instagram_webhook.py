@@ -391,3 +391,11 @@ def test_confirm_persists_only_after_explicit_action(
             row[0]
             for row in conn.execute("SELECT registered_at FROM instagram_participants")
         ] == [first]
+
+
+def test_old_dm_verification_routes_are_removed(client: TestClient) -> None:
+    for path in ("start", "confirm"):
+        assert (
+            client.post(f"/api/instagram/verification/{path}", json={}).status_code
+            == 404
+        )

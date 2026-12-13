@@ -12,7 +12,12 @@ from fastapi.testclient import TestClient
 import app.worker as worker_module
 from app import compress
 from app.worker import Worker
-from tests.test_uploads import fake_mp4, send, start
+from tests.test_uploads import (
+    fake_mp4,
+    mock_fan_identity,  # noqa: F401 - the uploads here need the mocked fan too
+    send,
+    start,
+)
 
 
 def upload(client: TestClient, data: bytes | None = None) -> dict:
@@ -154,9 +159,13 @@ def test_waits_without_ffmpeg(client: TestClient) -> None:
     assert make_worker(client, fake_ffmpeg(), ffmpeg=None).process_one() is False
     assert clip_row(client, started["clip_id"])["status"] == "uploaded"
 
-    # The page is told, so it stops waiting. The test client has no ffmpeg.
+    # The page is told, so it stops waiting: no worker, or one without ffmpeg.
     url = f"/api/clips/{started['clip_id']}/upload"
     assert client.get(url, headers=auth(started)).json()["can_compress"] is False
+    make_worker(client, fake_ffmpeg(), ffmpeg=None).beat()
+    assert client.get(url, headers=auth(started)).json()["can_compress"] is False
+    make_worker(client, fake_ffmpeg()).beat()
+    assert client.get(url, headers=auth(started)).json()["can_compress"] is True
 
 
 def test_ffmpeg_installed_while_running(
@@ -181,9 +190,7 @@ def test_restart_redoes_interrupted_clip(client: TestClient) -> None:
     conn.commit()
     conn.close()
 
-    worker = make_worker(client, fake_ffmpeg(), ffmpeg=None)
-    worker.start()
-    worker.stop()
+    make_worker(client, fake_ffmpeg()).recover()
     assert clip_row(client, started["clip_id"])["status"] == "uploaded"
 
 
@@ -230,41 +237,3 @@ def test_real_ffmpeg(tmp_path: Path) -> None:
     assert "Audio: aac" in info
     assert preview.stat().st_size < original.stat().st_size
     assert audio.stat().st_size > 48000 * 2 * 5  # About 6 s of 16-bit mono.
-
-
-def test_a_finished_clip_tells_the_replay_which_event_to_update(
-    client: TestClient,
-) -> None:
-    upload(client)
-    state = client.app.state
-    told: list[int] = []
-    worker = Worker(
-        state.db_path,
-        state.storage,
-        find_ffmpeg=lambda: "ffmpeg",
-        run=fake_ffmpeg(),
-        on_clip_ready=told.append,
-    )
-
-    worker.process_one()
-
-    assert told == [1]
-
-
-def test_a_failure_in_that_callback_does_not_lose_the_clip(client: TestClient) -> None:
-    started = upload(client)
-    state = client.app.state
-
-    def broken(event_id: int) -> None:
-        raise RuntimeError("no")
-
-    worker = Worker(
-        state.db_path,
-        state.storage,
-        find_ffmpeg=lambda: "ffmpeg",
-        run=fake_ffmpeg(),
-        on_clip_ready=broken,
-    )
-
-    assert worker.process_one() is True
-    assert clip_row(client, started["clip_id"])["status"] == "compressed"

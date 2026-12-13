@@ -22,33 +22,105 @@ export type Video = {
   seconds: number
   mood: string
   synced: boolean
+  /** The stretches of clips it is made of, in seconds into the video. */
+  segments: { clip_id: string; start: number; end: number }[]
+  /** Its segments are saved, so it can be copied to a new draft. */
+  can_reopen: boolean
+  /** The last attempt to post it to each platform. */
+  posts: Partial<Record<Platform, Post>>
 }
 
-/** auto: made without staff. manual and mix stop for staff to choose the segments. */
-export type Mode = 'auto' | 'manual' | 'mix'
+export type Platform = 'instagram' | 'tiktok'
+export type Post = { status: 'posting' | 'done' | 'failed'; error: string | null; url: string | null }
+export type Editor = 'premiere' | 'davinci'
 
+/** A video prepared for staff: its segments are chosen or ready to be. */
+export type Draft = {
+  id: number
+  /** Where in the music it starts, and how long it is. */
+  at: number
+  seconds: number
+  mood: string
+  slots: number
+  /** Slots staff chose a segment for. */
+  kept: number
+}
+
+/** A video staff asked for that isn't finished. */
 export type Job = {
   id: number
-  /** review: the segments are ready and the video waits for staff to choose. */
-  status: 'queued' | 'running' | 'review' | 'done' | 'failed' | 'cancelled'
+  status: 'queued' | 'running' | 'failed'
   stage: string | null
   error: string | null
-  mode: Mode
-  /** A failed manual or mix video whose segments and choices are still saved. */
+  /** A failed video whose segments and choices are still saved. */
   can_retry: boolean
+}
+
+/** Work the server does by itself. idle: nothing to do. waiting: it will start on its own. */
+export type WorkState = 'idle' | 'waiting' | 'running' | 'done' | 'failed'
+
+export type SyncSummary = {
+  state: WorkState
+  done: number
+  total: number
+  error: string | null
+  has_reference: boolean
+  /** null: never run. */
+  generated_at: string | null
+  /** Clips with status 'synced'. */
+  placed: number
+  /** Clips with status 'unsynced'. */
+  unsynced: number
+  /** Processed clips the last sync hasn't seen. */
+  pending: number
 }
 
 export type Dashboard = {
   event: { name: string; hashtag: string }
+  /** false: the background worker isn't running, so everything waits. */
+  worker: { running: boolean }
   sync_available: boolean
-  video: Video | null
-  job: Job | null
-  /** Why a video can't be requested now, or null if it can. */
+  sync: SyncSummary
+  /** The finding of the drafts. */
+  preparation: { state: WorkState; stage: string | null; error: string | null }
+  drafts: Draft[]
+  /** Newest first. */
+  videos: Video[]
+  /** Which platforms the server has an account for. */
+  posting: Record<Platform, boolean>
+  jobs: Job[]
+  /** Why no drafts can be made now, or null if they can. */
   blocked: string | null
   clips: Clip[]
 }
 
 export type EventName = { name: string; hashtag: string }
+
+type WrappedScheduleStatus = {
+  cutoff: number | null; published: boolean; generating: boolean; recognition_enabled: boolean
+}
+
+export function getWrappedSchedule(hashtag: string, signal?: AbortSignal) {
+  return request<WrappedScheduleStatus>(
+    `/events/${encodeURIComponent(hashtag)}?view=wrapped`, { signal },
+  )
+}
+
+export function generateWrappedNow(hashtag: string) {
+  return request<WrappedScheduleStatus>(`/events/${encodeURIComponent(hashtag)}?view=wrapped`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'generate_now' }),
+  })
+}
+
+export function setWrappedSchedule(hashtag: string, endsAt: string, timezone: string, cutoff: string) {
+  return request<{ cutoff: string }>(`/events/${encodeURIComponent(hashtag)}?view=wrapped`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ends_at: endsAt, timezone, cutoff: cutoff || null }),
+  })
+}
 
 export class AdminError extends Error {
   status: number
@@ -86,6 +158,18 @@ export const startSession = (idToken: string, signal?: AbortSignal) =>
     headers: { Authorization: `Bearer ${idToken}` },
     signal,
   })
+export async function getSession(signal?: AbortSignal): Promise<StaffSession> {
+  // The dev server is up before the API, so keep asking for a while when nothing answers.
+  for (let tries = 0; ; tries++) {
+    try {
+      return await request<StaffSession>('/session', { signal })
+    } catch (e) {
+      const starting = e instanceof AdminError && (e.status === 0 || e.status >= 500)
+      if (!starting || signal?.aborted || tries >= 30) throw e
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 1000))
+  }
+}
 export async function signOutOrganizer() {
   if (!auth) return
   try { await request('/logout', { method: 'POST' }) }
@@ -104,13 +188,6 @@ export const getEvents = (signal?: AbortSignal) => request<EventName[]>('/events
 
 export const getDashboard = (hashtag: string) =>
   request<Dashboard>(`/events/${encodeURIComponent(hashtag)}`)
-
-export const requestVideo = (hashtag: string, mode: Mode = 'auto') =>
-  request(`/events/${encodeURIComponent(hashtag)}/renders`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mode }),
-  })
 
 export type Decision = 'keep' | 'reject' | null
 
@@ -138,11 +215,24 @@ export type Slot = {
   candidates: Segment[]
 }
 
+/** How the video looks: a template and the small edits on top of it. */
+export type Style = {
+  template: string
+  /** null: the template's own title. Empty: none. */
+  title: string | null
+  intensity: number
+  look: string | null
+  /** Slot (from 0) -> how it begins, instead of the template's choice. */
+  transitions: Record<number, string>
+}
+
 export type Review = {
   id: number
-  mode: Mode
   seconds: number
   needed: number
+  style: Style
+  templates: { id: string; name: string; description: string }[]
+  suggestion: { template: string; reason: string }
   slots: Slot[]
 }
 
@@ -158,14 +248,26 @@ const json = (method: string, body: unknown): RequestInit => ({
 export const saveSelection = (id: number, decisions: Record<number, Decision>) =>
   request(`/renders/${id}/selection`, json('PUT', { decisions }))
 
-/** Makes the video from the saved decisions. */
+/** Saves the look of a draft. The cuts and the chosen segments stay. */
+export const saveStyle = (id: number, style: Style) => request(`/renders/${id}/style`, json('PUT', style))
+
+/** Queues the video, made from the saved decisions and the suggested picks. */
 export const finishSelection = (id: number) => request(`/renders/${id}/finish`, json('POST', {}))
 
+/** Discards a draft, or a video that failed. */
 export const cancelReview = (id: number) => request(`/renders/${id}/cancel`, { method: 'POST' })
 
 export const previewUrl = (clipId: string) => `/api/admin/clips/${clipId}/preview`
 
 export const videoUrl = (id: number) => `/api/admin/renders/${id}/video`
+
+export const postVideo = (id: number, platform: Platform) => request(`/renders/${id}/post`, json('POST', { platform }))
+
+/** A zip with the video's timeline and media. */
+export const exportUrl = (id: number, editor: Editor) => `/api/admin/renders/${id}/export?target=${editor}`
+
+/** A new draft with a finished video's segments and choices. */
+export const reopenVideo = (id: number) => request<{ id: number }>(`/renders/${id}/reopen`, { method: 'POST' })
 
 /** Takes a failed video back to choosing, keeping the decisions. */
 export const retrySelection = (id: number) => request(`/renders/${id}/retry`, { method: 'POST' })

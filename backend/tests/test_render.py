@@ -8,6 +8,7 @@ every frame outside a transition must show its own timeline time, within one fra
 import subprocess
 import tempfile
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -22,8 +23,25 @@ from app.pipeline.media import (
     run,
     video_info,
 )
-from app.pipeline.models import EditPlan, Event, Moment, Segment, SyncedClip, Transition
-from app.pipeline.render import FPS, HEIGHT, WIDTH, layout, render, transition_frames
+from app.pipeline.models import (
+    EditPlan,
+    Event,
+    Moment,
+    Segment,
+    Style,
+    SyncedClip,
+    Transition,
+)
+from app.pipeline.render import (
+    FPS,
+    HEIGHT,
+    WIDTH,
+    layout,
+    render,
+    styled,
+    transition_frames,
+)
+from app.pipeline.templates import TEMPLATES, accent_for
 
 START = 10.0  # timeline time of the moment's start
 BITS = 12
@@ -254,11 +272,12 @@ def test_every_frame_shows_its_own_timeline_time(scene: dict) -> None:
     assert total == 120
     times, colors = decode(scene["out"])
     assert len(times) == total
-    blending = {
-        f
-        for p in parts[1:]
-        for f in range(p.first - 1, p.first + transition_frames(p.segment) + 1)
-    }
+    blending = set()
+    for p in parts[1:]:
+        if accent := accent_for(p.cut, p.segment.transition):
+            blending |= set(range(p.cut - accent.before, p.cut + accent.after + 1))
+        else:
+            blending |= set(range(p.first, p.cut + p.head))
     colour_of = {"a": "red", "b": "green", "c": "blue", "d": "yellow"}
     for f in sorted(set(range(total)) - blending):
         part = next(p for p in parts if p.cut <= f < p.end)
@@ -272,14 +291,49 @@ def test_every_frame_shows_its_own_timeline_time(scene: dict) -> None:
     assert total - len(blending) > 60
 
 
-def test_transitions_are_centered_on_the_cut_and_blend_two_clips(scene: dict) -> None:
+def test_only_a_crossfade_overlaps_the_clips(scene: dict) -> None:
     parts, _ = layout(scene["event"], scene["plan"])
-    _, colors = decode(scene["out"])
-    for part in parts[1:]:
+    for before, part in pairwise(parts):
         frames = transition_frames(part.segment)
-        if frames:
-            assert part.first + frames / 2 == part.cut
-            assert colors[part.first - 2] != colors[part.first + frames + 2]
+        if part.segment.transition.kind == "crossfade":
+            assert part.first + frames / 2 == part.cut and before.tail == frames / 2
+        else:
+            assert part.first == part.cut and before.tail == 0
+
+
+def test_effects_change_the_picture_only_around_their_cut(scene: dict) -> None:
+    # The flash is on frame 48. The gray background shows how bright the picture is.
+    frames = read_frames(scene["out"], fps=FPS, long_side=64)
+    level = frames[:, 45:55].mean(axis=(1, 2, 3))
+    assert level[48] > level[40] + 60
+    assert abs(level[60] - level[40]) < 3
+
+
+def test_a_crossfade_staff_ask_for_needs_the_footage(scene: dict) -> None:
+    event, plan = scene["event"], scene["plan"].model_copy(deep=True)
+    for i, s in enumerate(plan.segments):
+        s.slot = i
+    # Clip d starts at 10.4 and ends at 13.8, so it covers the cut into it at 13.6.
+    plan.style = Style(transitions={5: "crossfade"})
+    assert styled(event, plan).segments[5].transition.kind == "crossfade"
+    event = event.model_copy(deep=True)
+    event.clips[3].offset = 13.6
+    assert styled(event, plan).segments[5].transition.kind == "cut"
+
+
+@pytest.mark.parametrize("template", TEMPLATES)
+def test_every_template_renders(scene: dict, tmp_path: Path, template: str) -> None:
+    """render() itself checks size, frame count and sound."""
+    plan = scene["plan"].model_copy(deep=True)
+    plan.beats = [START + k * 0.4 for k in range(11)]
+    plan.drops = [12.4]
+    plan.style = Style(template=template, title="Noapte bună, Cluj")
+    render(scene["event"], plan, tmp_path / "out.mp4")
+    frames = read_frames(tmp_path / "out.mp4", fps=FPS, long_side=320)
+    if template == "cinema":
+        assert frames[:, :60].max() < 40 and frames[:, 260:].max() < 40
+        mono = frames[30, 120:200].astype(int)  # before the drop at frame 72
+        assert np.abs(mono.max(axis=2) - mono.min(axis=2)).max() < 12
 
 
 def test_the_audio_is_the_reference_at_minus_14_lufs(scene: dict) -> None:

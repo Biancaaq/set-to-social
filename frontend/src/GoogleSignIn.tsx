@@ -4,6 +4,8 @@ import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup } from '@fireba
 import type { User } from '@firebase/auth'
 import { auth } from './firebase'
 import { signOutOrganizer } from './admin/api'
+import { GoogleButton } from './ui/GoogleButton'
+import { Pill } from './ui/Pill'
 
 function authMessage(error: unknown) {
   if (error instanceof FirebaseError) {
@@ -50,13 +52,13 @@ export function GoogleSignIn() {
   }
 
   return (
-    <section aria-label="Organizer sign-in">
+    <section className="organizer-signin" aria-label="Organizer sign-in">
       <h2>Organizer access</h2>
-      <p>Sign in to your account. Fans do not need an account to submit footage.</p>
+      <p>Sign in to your account. Fans verify their email separately on the upload page.</p>
       {user && <p>Signed in as {user.displayName || user.email || 'Google user'}.</p>}
-      <button type="button" onClick={toggleSession} disabled={!auth || !ready || busy}>
-        {busy ? 'Please wait…' : user ? 'Sign out' : 'Continue with Google'}
-      </button>
+      {user
+        ? <Pill variant="ghost" onClick={toggleSession} disabled={busy}>{busy ? 'Please wait…' : 'Sign out'}</Pill>
+        : <GoogleButton onClick={toggleSession} disabled={!auth || !ready} busy={busy} />}
       {!auth && <p>Google sign-in is not configured in this environment.</p>}
       {error && <p role="alert">{error}</p>}
     </section>

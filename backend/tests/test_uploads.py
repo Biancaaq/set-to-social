@@ -1,11 +1,15 @@
+import base64
+import json
 import sqlite3
 import struct
+import time
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import db, media, uploads
+from app import db, media, staff_auth, upload_auth, uploads
 from app.main import app
 
 EVENT = "FestivalMainStage"
@@ -34,14 +38,33 @@ def fake_mp4(seconds: float, moov_last: bool = True, version: int = 0) -> bytes:
     return ftyp + (mdat + moov if moov_last else moov + mdat)
 
 
-def start(client: TestClient, data: bytes, **overrides) -> dict:
+@pytest.fixture(autouse=True)
+def mock_fan_identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    def lookup(token: str, providers: set[str]) -> staff_auth.Identity:
+        assert providers == {"password", "google.com"}
+        if token not in {"test-fan", "other-fan"}:
+            raise staff_auth.reject_login()
+        return staff_auth.Identity(
+            token, token + "@example.com", int(time.time()) + 600
+        )
+
+    monkeypatch.setattr(upload_auth, "verify_firebase_identity", lookup)
+
+
+def start(
+    client: TestClient, data: bytes, *, token: str | None = "test-fan", **overrides
+):
     body = {
         "device_id": FAN,
+        "handle": "festival_fan",
+        "consent": True,
+        "consent_version": uploads.CONSENT_VERSION,
         "filename": "IMG_0001.MOV",
         "size": len(data),
         "duration_s": 10.0,
     } | overrides
-    return client.post(f"/api/events/{EVENT}/clips", json=body)
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    return client.post(f"/api/events/{EVENT}/clips", json=body, headers=headers)
 
 
 def send(client: TestClient, started: dict, data: bytes, offset: int):
@@ -136,35 +159,79 @@ def test_rejections_name_the_limit(
     assert res.json()["detail"]["message"]
 
 
-def test_details_are_optional_and_never_invented(
+def test_username_and_verified_email_are_saved(
     client: TestClient, tmp_path: Path
 ) -> None:
     data = fake_mp4(10)
-    assert start(client, data).status_code == 201
-    given = {
-        "consent": True,
-        "consent_version": uploads.CONSENT_VERSION,
-        "email": "fan@example.com",
-        "handle": "@dance.fan",
-        "handle_platform": "instagram",
-    }
-    assert start(client, data, filename="b.mp4", **given).status_code == 201
-    # A later upload without them keeps what was given before.
-    assert start(client, data, filename="c.mp4").status_code == 201
-    assert start(client, data, device_id=OTHER_FAN).status_code == 201
+    assert (
+        start(client, data, token=None, email="claimed@example.com").status_code == 401
+    )
+    assert start(client, data, token="invalid").status_code == 401
+    first = start(client, data, email="claimed@example.com", handle="@dance.fan")
+    second = start(client, data, token="other-fan", handle="another.fan")
+    assert first.status_code == second.status_code == 201
+    assert first.json()["clip_id"] != second.json()["clip_id"]
+    with sqlite3.connect(tmp_path / "app.db") as conn:
+        assert conn.execute(
+            "SELECT email, handle, instagram_igsid FROM contributors ORDER BY id"
+        ).fetchall() == [
+            ("test-fan@example.com", "dance.fan", None),
+            ("other-fan@example.com", "another.fan", None),
+        ]
 
-    conn = sqlite3.connect(tmp_path / "app.db")
-    rows = {
-        row[0]: row[1:]
-        for row in conn.execute(
-            "SELECT device_id, email, handle, consent_version FROM contributors"
+
+@pytest.mark.parametrize(
+    ("provider", "verified", "project", "status"),
+    [
+        ("password", True, staff_auth.PROJECT, 201),
+        ("google.com", True, staff_auth.PROJECT, 201),
+        ("password", False, staff_auth.PROJECT, 401),
+        ("google.com", True, "other-project", 401),
+    ],
+)
+def test_upload_requires_firebase_verified_identity(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    provider: str,
+    verified: bool,
+    project: str,
+    status: int,
+) -> None:
+    monkeypatch.setattr(
+        upload_auth, "verify_firebase_identity", staff_auth.verify_firebase_identity
+    )
+    monkeypatch.setenv("SETTOSOCIAL_FIREBASE_WEB_API_KEY", "synthetic-web-key")
+    claims = {
+        "aud": project,
+        "iss": f"https://securetoken.google.com/{project}",
+        "sub": "fan-id",
+        "exp": int(time.time()) + 600,
+        "firebase": {"sign_in_provider": provider},
+    }
+    encoded = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+    token = f"header.{encoded}.signature"
+    calls = []
+
+    def lookup(url, **kwargs):
+        calls.append(url)
+        assert kwargs["json"] == {"idToken": token}
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={
+                "users": [
+                    {
+                        "localId": "fan-id",
+                        "email": "fan@example.com",
+                        "emailVerified": verified,
+                    }
+                ],
+            },
         )
-    }
-    conn.close()
-    assert rows == {
-        FAN: ("fan@example.com", "dance.fan", uploads.CONSENT_VERSION),
-        OTHER_FAN: (None, None, None),
-    }
+
+    monkeypatch.setattr(staff_auth.httpx, "post", lookup)
+    assert start(client, fake_mp4(10), token=token).status_code == status
+    assert bool(calls) is (project == staff_auth.PROJECT)
 
 
 # The contributors table as the first version of this code made it.
@@ -286,3 +353,75 @@ def test_read_duration_truncated(tmp_path: Path) -> None:
     path.write_bytes(fake_mp4(10)[:-20])
     with pytest.raises(media.NotAVideo):
         media.read_duration(path)
+
+
+def test_upload_requires_consent_and_instagram_handle(client: TestClient) -> None:
+    data = fake_mp4(10)
+    assert start(client, data, handle=None).status_code == 422
+    assert start(client, data, consent=False).status_code == 422
+
+
+def test_upload_uses_confirmed_invite_identity(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from contextlib import closing
+
+    from app.instagram_tokens import create_invite_token
+
+    monkeypatch.setenv("INSTAGRAM_INVITE_SECRET", "test-invite-secret")
+    token = create_invite_token("ig-1", "verified.fan", "test-invite-secret", 3600)
+    data = fake_mp4(10)
+    assert start(client, data, instagram_invite=token, token=None).status_code == 401
+    assert start(client, data, instagram_invite=token).status_code == 422
+    assert start(client, data, instagram_invite=token + "x").status_code == 400
+    assert (
+        client.post("/api/instagram/invite/confirm", json={"token": token}).status_code
+        == 200
+    )
+    assert (
+        start(client, data, instagram_invite=token, handle="different.fan").status_code
+        == 201
+    )
+    with closing(sqlite3.connect(tmp_path / "app.db")) as conn:
+        assert conn.execute(
+            "SELECT handle, instagram_igsid FROM contributors"
+        ).fetchone() == (
+            "verified.fan",
+            "ig-1",
+        )
+
+
+def test_my_videos_only_list_and_play_the_signed_in_fans_uploads(
+    client: TestClient, tmp_path: Path
+) -> None:
+    data = fake_mp4(10)
+    path = "/api/events/me/clips"
+    assert client.get(path).status_code == 401
+    first = start(client, data).json()
+    second = start(client, data, token="other-fan", filename="other.mov").json()
+    for upload in (first, second):
+        assert send(client, upload, data, 0).status_code == 200
+    own = f"/api/clips/{first['clip_id']}/preview"
+    other = f"/api/clips/{second['clip_id']}/preview"
+    assert client.get(own).status_code == 404
+
+    result = client.get(path, headers={"Authorization": "Bearer test-fan"})
+    assert result.status_code == 200
+    assert [row["video_url"] for row in result.json()["clips"]] == [own]
+    assert "HttpOnly" in result.headers["set-cookie"]
+    assert "Secure" in result.headers["set-cookie"]
+    assert client.get(own).content == data
+    partial = client.get(own, headers={"Range": "bytes=0-31"})
+    assert partial.status_code == 206
+    assert partial.content == data[:32]
+    assert client.get(other).status_code == 404
+
+    assert client.delete(path).status_code == 204
+    assert client.get(own).status_code == 404
+    result = client.get(path, headers={"Authorization": "Bearer other-fan"})
+    assert [row["video_url"] for row in result.json()["clips"]] == [other]
+    assert client.get(own).status_code == 404
+    assert client.get(other).status_code == 200
+    with sqlite3.connect(tmp_path / "app.db") as conn:
+        conn.execute("UPDATE fan_video_sessions SET expires = 0")
+    assert client.get(other).status_code == 404

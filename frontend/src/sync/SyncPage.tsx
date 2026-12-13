@@ -10,7 +10,6 @@ import {
   Unreachable,
   getStatus,
   previewUrl,
-  runSync,
   saveNudge,
   uploadReference,
 } from './api'
@@ -52,7 +51,7 @@ export default function SyncPage({ hashtag, embedded = false }: { hashtag: strin
   const [selected, setSelected] = useState(0)
   const [reload, setReload] = useState(0)
 
-  // Load what is saved, and follow a run that is already going.
+  // Load what is saved, and keep following: the server syncs on its own.
   useEffect(() => {
     let cancelled = false
     let timer: number | undefined
@@ -60,10 +59,11 @@ export default function SyncPage({ hashtag, embedded = false }: { hashtag: strin
       Promise.all([getResults(hashtag), getStatus(hashtag)])
         .then(([saved, state]) => {
           if (cancelled) return
-          setReport(saved)
+          // The same report stays the same object, or the player would restart.
+          setReport((current) => (current && current.generated_at === saved?.generated_at ? current : saved))
           setStatus(state)
-          setError(state.error)
-          if (state.running) timer = window.setTimeout(load, 1500)
+          const busy = state.state === 'running' || state.state === 'waiting'
+          timer = window.setTimeout(load, busy ? 1500 : 5000)
         })
         .catch((e: unknown) => {
           if (cancelled) return
@@ -74,6 +74,7 @@ export default function SyncPage({ hashtag, embedded = false }: { hashtag: strin
           }
           setError(e instanceof Error ? e.message : 'Something went wrong.')
           setReport((current) => current ?? null)
+          timer = window.setTimeout(load, 5000)
         })
     }
     load()
@@ -82,16 +83,6 @@ export default function SyncPage({ hashtag, embedded = false }: { hashtag: strin
       window.clearTimeout(timer)
     }
   }, [hashtag, reload])
-
-  const start = () => {
-    setError(null)
-    runSync(hashtag)
-      .then((state) => {
-        setStatus(state)
-        setReload((n) => n + 1) // the loop above then follows it until it is done
-      })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Something went wrong.'))
-  }
 
   const addReference = (file: File | undefined) => {
     if (!file) return
@@ -109,7 +100,9 @@ export default function SyncPage({ hashtag, embedded = false }: { hashtag: strin
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Something went wrong.'))
   }
 
-  const running = status?.running ?? false
+  const running = status?.state === 'running'
+  const waiting = status?.state === 'waiting'
+  const problem = error ?? status?.error
   const hasReference = status?.has_reference ?? false
   const stale = report !== null && report !== undefined && hasReference !== (report.mode === 'soundboard')
   const group = report?.groups[Math.min(selected, (report?.groups.length ?? 1) - 1)]
@@ -122,15 +115,15 @@ export default function SyncPage({ hashtag, embedded = false }: { hashtag: strin
       <header className="sv-header">
         {!embedded && <h1>Synced footage</h1>}
         <span className="sv-dim">#{hashtag}</span>
-        <button type="button" className="sv-button" onClick={start} disabled={running}>
-          {running ? 'Syncing…' : report ? 'Run sync again' : 'Run sync'}
-        </button>
         {running && (
-          <span className="sv-dim">
-            {status && status.total > 0 ? `matching ${status.done} of ${status.total} pairs` : 'reading audio…'}
+          <span className="sv-dim" role="status">
+            Syncing: {status && status.total > 0 ? `matching ${status.done} of ${status.total} pairs` : 'reading audio…'}
           </span>
         )}
-        {report && !running && (
+        {waiting && (
+          <span className="sv-dim" role="status">Waiting to sync. It starts on its own once all the clips are in.</span>
+        )}
+        {report && !running && !waiting && (
           <span className="sv-dim">computed {report.generated_at.replace('T', ' ').replace('+00:00', ' UTC')}</span>
         )}
       </header>
@@ -160,19 +153,19 @@ export default function SyncPage({ hashtag, embedded = false }: { hashtag: strin
               : 'No soundboard recording: clips are matched to each other.'}
           </span>
         )}
-        {stale && <span className="sv-warn">The recording changed since this sync. Run sync again to use it.</span>}
+        {stale && <span className="sv-warn">The recording changed since this sync. A new one runs on its own.</span>}
       </div>
 
-      {error && (
+      {problem && (
         <p className="sv-error" role="alert">
-          {error} {error === SIGN_IN_MESSAGE && <a href="/admin">Open the sign-in</a>}
+          {problem} {problem === SIGN_IN_MESSAGE && <a href="/staff">Open the sign-in</a>}
         </p>
       )}
       {report === undefined && !error && <p className="sv-dim">Loading…</p>}
       {report === null && !running && (
         <p className="sv-dim">
-          Nothing is synced yet. Sync matches the clips that filmed the same moment, so it needs at least two
-          uploaded clips. Press Run sync.
+          Nothing is synced yet. Sync matches the clips that filmed the same moment, so it starts on its own once
+          at least two clips with sound are processed.
         </p>
       )}
 
@@ -397,16 +390,19 @@ function GroupPlayer({ group, hashtag }: { group: SyncGroup; hashtag: string }) 
           used when the video is made.
         </p>
         {saveError && <p className="sv-error" role="alert">{saveError}</p>}
-        <div className="sv-export">
-          <button type="button" className="sv-small" onClick={makeEventFile}>Export for editing</button>
-          {exportError && <span className="sv-error">{exportError}</span>}
-          {exported && (
-            <>
-              <span className="sv-dim">Saved {exported.event_json}. To make the video:</span>
-              <code>{exported.command}</code>
-            </>
-          )}
-        </div>
+        <details className="sv-export">
+          <summary className="sv-dim">Export for editing (command line)</summary>
+          <div className="sv-export-body">
+            <button type="button" className="sv-small" onClick={makeEventFile}>Export for editing</button>
+            {exportError && <span className="sv-error">{exportError}</span>}
+            {exported && (
+              <>
+                <span className="sv-dim">Saved {exported.event_json}. To make the video:</span>
+                <code>{exported.command}</code>
+              </>
+            )}
+          </div>
+        </details>
       </div>
     </>
   )

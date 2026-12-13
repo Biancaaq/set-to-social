@@ -2,6 +2,7 @@ export type EventInfo = {
   name: string
   hashtag: string
   open: boolean
+  wrapped_enabled?: boolean
   consent: { version: string; text: string }
   limits: {
     extensions: string[]
@@ -79,22 +80,38 @@ export function getEvent(hashtag: string): Promise<EventInfo> {
   return request(`/api/events/${encodeURIComponent(hashtag)}`)
 }
 
+export type UploadDetails = {
+  handle: string
+  getIdToken?: () => Promise<string>
+  instagram_invite?: string
+  consent: boolean
+  consent_version: string
+}
+
 export function startUpload(
   hashtag: string,
   deviceId: string,
   file: File,
   durationSeconds: number | null,
+  details: UploadDetails,
 ): Promise<Started> {
-  return request(`/api/events/${encodeURIComponent(hashtag)}/clips`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      device_id: deviceId,
-      filename: file.name,
-      size: file.size,
-      duration_s: durationSeconds,
-    }),
-  })
+  const { getIdToken, ...fields } = details
+  return getIdToken ? getIdToken().then(token => send(token)) : send()
+
+  function send(token?: string) {
+    return request<Started>(`/api/events/${encodeURIComponent(hashtag)}/clips`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+      body: JSON.stringify({
+        ...fields,
+        handle_platform: 'instagram',
+        device_id: deviceId,
+        filename: file.name,
+        size: file.size,
+        duration_s: durationSeconds,
+      }),
+    })
+  }
 }
 
 export function getProgress(clipId: string, token: string): Promise<Progress> {

@@ -54,7 +54,7 @@ export default function StaffReplay() {
     <StaffShell
       title="Replay"
       intro="Turn the synced footage into a concert replay: who plays what, and from which phones. Fans see it once you publish."
-      demo={false}
+
     >
       <div className="rp-admin">
         {error && <p className="rp-error">{error}</p>}

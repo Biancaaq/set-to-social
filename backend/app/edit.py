@@ -1,9 +1,10 @@
-"""Turns an event's uploaded clips into one finished video, using app.pipeline.
+"""Turns an event's uploaded clips into videos, using app.pipeline.
 
 The HD originals are rendered, the compressed copies made after upload are scored.
 """
 
 import json
+import logging
 import sqlite3
 from collections.abc import Callable
 from pathlib import Path
@@ -15,6 +16,7 @@ from app.pipeline.models import (
     EditPlan,
     Event,
     Moment,
+    Style,
     SyncedClip,
     Transition,
 )
@@ -26,6 +28,11 @@ from app.pipeline.run import analyze_clips
 from app.settings import data_dir
 from app.storage import LocalStorage
 from app.sync.report import reference_file
+
+log = logging.getLogger(__name__)
+
+# How many drafts are prepared for staff, each from a different moment.
+DRAFTS = 3
 
 # What `reference_clip` holds when the music is the soundboard recording, not a clip.
 SOUNDBOARD = "soundboard"
@@ -51,10 +58,13 @@ def ready_clips(conn: sqlite3.Connection, event_id: int) -> list[sqlite3.Row]:
     ).fetchall()
 
 
-def camera(row: sqlite3.Row) -> str:
+def camera(row: sqlite3.Row, *, local: bool = False) -> str:
     """What counts as a separate camera: the person, once sync can say when each clip
-    was filmed. Until then every clip, so one person's uploads are enough to try it."""
-    return str(row["person"]) if sync.AVAILABLE else row["id"]
+    was filmed. Until then every clip, so one person's uploads are enough to try it.
+    The local development app does the same, for one person trying the whole pipeline."""
+    if local or not sync.AVAILABLE:
+        return row["id"]
+    return str(row["person"])
 
 
 class SelectionError(ValueError):
@@ -135,6 +145,8 @@ def _prepare(
     folder: Path,
     stage: Callable[[str], None],
     reference_id: str | None = None,
+    *,
+    local: bool = False,
 ) -> tuple[Event, str, Path]:
     """The pipeline's input for the clips, and the file with the music.
 
@@ -151,7 +163,8 @@ def _prepare(
     soundboard = reference_file(data_dir(), event["id"])
     if reference_id == SOUNDBOARD and not soundboard.is_file():
         raise CannotMakeVideo(
-            "The soundboard recording isn't available any more. Make a new video."
+            "The soundboard recording isn't available any more. Discard this video "
+            "and use a newer draft."
         )
     if reference_id in (None, SOUNDBOARD) and soundboard.is_file():
         source, music_id = soundboard, SOUNDBOARD
@@ -168,7 +181,7 @@ def _prepare(
             if longest is None:
                 raise CannotMakeVideo(
                     "The clip whose sound was the music isn't available any more. "
-                    "Make a new video."
+                    "Discard this video and use a newer draft."
                 )
         source, music_id = originals[longest], rows[longest]["id"]
     reference = folder / "reference.wav"
@@ -181,7 +194,7 @@ def _prepare(
     clips = [
         SyncedClip(
             id=row["id"],
-            contributor=camera(row),
+            contributor=camera(row, local=local),
             handle=row["handle"],
             original=original,
             proxy=storage.path(row["preview_key"]),
@@ -204,26 +217,31 @@ def _prepare(
     return pipeline_event, music_id, reference
 
 
-def _plan(
+def _plans(
     pipeline_event: Event, folder: Path, stage: Callable[[str], None]
-) -> EditPlan:
-    """Music, scores and moment, then the edit plan with its candidates."""
+) -> list[EditPlan]:
+    """Music, scores and moments, then an edit plan with its candidates for each."""
     stage("Analyzing the music")
     music = analyze_music(pipeline_event.reference_audio, [])
 
     stage("Scoring the clips")
-    # Scores are kept per event, so the next video only scores the new clips.
+    # Scores are kept per event, so the next drafts only score the new clips.
     analyses = analyze_clips(pipeline_event, folder.parent / "analysis")
     pipeline_event.clips = [c for c in pipeline_event.clips if c.id in analyses]
 
-    stage("Choosing the moment and the angles")
-    moments = find_moments(pipeline_event, music, analyses, 1)
-    if not moments:
+    stage("Choosing the moments and the angles")
+    plans = []
+    for moment in find_moments(pipeline_event, music, analyses, DRAFTS):
+        try:
+            plans.append(build_plan(pipeline_event, music, analyses, moment))
+        except ValueError:  # the other moments are still worth having
+            log.warning("No plan for the moment at %.1f s", moment.start, exc_info=True)
+    if not plans:
         raise CannotMakeVideo(
             "No moment to cut yet. It takes at least two people with clear footage "
             "covering the same 15 seconds or more."
         )
-    return build_plan(pipeline_event, music, analyses, moments[0])
+    return plans
 
 
 def _render(
@@ -232,8 +250,6 @@ def _render(
     rows: list[sqlite3.Row],
     folder: Path,
     stage: Callable[[str], None],
-    *,
-    mode: str,
 ) -> dict:
     """Credits, renders folder/video.mp4 and returns what is in it."""
     # The caption credits people, not cameras.
@@ -251,8 +267,8 @@ def _render(
         "caption": text,
         "seconds": plan.moment.end - plan.moment.start,
         "mood": plan.moment.mood,
+        "template": plan.style.template,
         "synced": sync.AVAILABLE,
-        "mode": mode,
         "segments": [
             {
                 "clip_id": s.clip_id,
@@ -265,52 +281,48 @@ def _render(
     }
 
 
-def make_video(
+def plan_drafts(
     event: sqlite3.Row,
     rows: list[sqlite3.Row],
     storage: LocalStorage,
     folder: Path,
     stage: Callable[[str], None],
-) -> dict:
-    """The automatic video: writes folder/video.mp4 and returns what is in it."""
-    pipeline_event, _, _ = _prepare(event, rows, storage, folder, stage)
-    plan = _plan(pipeline_event, folder, stage)
-    return _render(pipeline_event, plan, rows, folder, stage, mode="auto")
+    *,
+    local: bool = False,
+) -> list[dict]:
+    """Finds up to DRAFTS moments and the cameras for each of their slots, without
+    rendering.
 
-
-def plan_video(
-    event: sqlite3.Row,
-    rows: list[sqlite3.Row],
-    storage: LocalStorage,
-    folder: Path,
-    stage: Callable[[str], None],
-) -> dict:
-    """Finds the moment and the cameras for each of its slots, without rendering.
-
-    Returns the plan for the database: `moment`, `reference_clip` and `slots`, and the
-    `candidates` to choose from, with their position in their clip for previews.
+    Returns one plan for the database per moment: `moment`, `reference_clip` and
+    `slots`, and the `candidates` to choose from, with their position in their clip for
+    previews.
     """
     pipeline_event, reference_clip, reference = _prepare(
-        event, rows, storage, folder, stage
+        event, rows, storage, folder, stage, local=local
     )
     try:
-        plan = _plan(pipeline_event, folder, stage)
+        plans = _plans(pipeline_event, folder, stage)
     finally:
         reference.unlink(missing_ok=True)
     by_id = {c.id: c for c in pipeline_event.clips}
-    return {
-        "reference_clip": reference_clip,
-        "moment": plan.moment.model_dump(mode="json"),
-        "slots": 1 + max(c.slot for c in plan.candidates),
-        "candidates": [
-            {
-                **c.model_dump(mode="json"),
-                "clip_start": max(by_id[c.clip_id].to_clip(c.start), 0.0),
-                "clip_end": by_id[c.clip_id].to_clip(c.end),
-            }
-            for c in plan.candidates
-        ],
-    }
+    return [
+        {
+            "reference_clip": reference_clip,
+            "moment": plan.moment.model_dump(mode="json"),
+            "slots": 1 + max(c.slot for c in plan.candidates),
+            "beats": plan.beats,
+            "drops": plan.drops,
+            "candidates": [
+                {
+                    **c.model_dump(mode="json"),
+                    "clip_start": max(by_id[c.clip_id].to_clip(c.start), 0.0),
+                    "clip_end": by_id[c.clip_id].to_clip(c.end),
+                }
+                for c in plan.candidates
+            ],
+        }
+        for plan in plans
+    ]
 
 
 def render_chosen(
@@ -321,19 +333,28 @@ def render_chosen(
     stage: Callable[[str], None],
     plan: dict,
     picks: list[Candidate],
-    mode: str = "manual",
+    *,
+    local: bool = False,
 ) -> dict:
-    """Renders the video made of one chosen candidate per slot of `plan` (as plan_video
-    returned it). Writes folder/video.mp4 and returns what is in it."""
+    """Renders the video made of one chosen candidate per slot of `plan` (as
+    plan_drafts returned it). Writes folder/video.mp4 and returns what is in it."""
     available = {r["id"] for r in rows}
     if missing := {p.clip_id for p in picks} - available:
         raise CannotMakeVideo(
             f"A chosen clip ({', '.join(sorted(missing))}) isn't available any more."
         )
     pipeline_event, _, _ = _prepare(
-        event, rows, storage, folder, stage, plan["reference_clip"]
+        event, rows, storage, folder, stage, plan["reference_clip"], local=local
     )
     moment = Moment.model_validate(plan["moment"])
     segments = segments_from_picks(picks)
-    edit_plan = EditPlan(moment=moment, segments=segments, caption="")
-    return _render(pipeline_event, edit_plan, rows, folder, stage, mode=mode)
+    edit_plan = EditPlan(
+        moment=moment,
+        segments=segments,
+        caption="",
+        # Drafts made before there were templates have none of these.
+        beats=plan.get("beats", []),
+        drops=plan.get("drops", []),
+        style=Style.model_validate(plan.get("style", {})),
+    )
+    return _render(pipeline_event, edit_plan, rows, folder, stage)

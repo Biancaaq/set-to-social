@@ -1,50 +1,90 @@
 import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from 'react'
-import { type EventInfo, NetworkError, getEvent, getPreview, getProgress } from './api'
+import { type UploadDetails, getPreview, getProgress } from './api'
+import { useEventInfo } from './useEventInfo'
 import { getDeviceId } from './device'
 import { checkFile, formatBytes, readDuration, uploadFile, type Phase } from './uploader'
 import { ClipArt } from '../ui/ClipArt'
+import { Link } from '../ui/router'
+import { navigate } from '../ui/navigation'
+import { Pill, PillLink } from '../ui/Pill'
+import type { User } from '@firebase/auth'
+import { localDev } from '../localDev'
+import { UploadEmail } from './UploadEmail'
+import { UploadPrivacy } from './UploadPrivacy'
+import { clearUploadInvite, readUploadInvite } from './instagramInvite'
 import './UploadPage.css'
 
 type Item = {
   id: number
   file: File
   seconds: number | null
-  state: 'checking' | 'rejected' | 'queued' | Phase | 'done' | 'failed'
+  state: 'checking' | 'selected' | 'rejected' | 'queued' | Phase | 'done' | 'failed'
   sent: number
+  details?: UploadDetails
   message?: string
   clipId?: string
   token?: string
 }
 
-export default function UploadPage({ hashtag }: { hashtag: string }) {
-  const [event, setEvent] = useState<EventInfo | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
+export default function UploadPage({ hashtag, embedded = false, onClipSent }: {
+  hashtag: string
+  embedded?: boolean
+  onClipSent?: () => void
+}) {
+  const { event, loadError } = useEventInfo(hashtag)
+  const clipSent = useRef(onClipSent)
+  useEffect(() => { clipSent.current = onClipSent }, [onClipSent])
   const [deviceId] = useState(getDeviceId)
+
+  const [handle, setHandle] = useState('')
+  const [emailUser, setEmailUser] = useState<User | null>(null)
+  const emailReady = localDev || Boolean(emailUser?.emailVerified && emailUser.email)
+  const [consent, setConsent] = useState(false)
+  const [invite, setInvite] = useState(readUploadInvite)
+  const [verified, setVerified] = useState(false)
+  const [inviteError, setInviteError] = useState('')
+  const [confirming, setConfirming] = useState(false)
+  const detailsForm = useRef<HTMLFormElement>(null)
+
+  useEffect(() => {
+    if (!invite) return
+    const controller = new AbortController()
+    void fetch('/api/instagram/invite/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: invite }),
+      signal: controller.signal,
+    }).then(async response => {
+      if (!response.ok) throw new Error()
+      const data = await response.json() as { username: string }
+      if (!controller.signal.aborted) {
+        setHandle(data.username)
+        setVerified(true)
+      }
+    }).catch(() => {
+      if (!controller.signal.aborted) {
+        clearUploadInvite()
+        setInvite(null)
+        setInviteError('This invitation could not be verified. Enter your Instagram username manually.')
+      }
+    })
+    return () => controller.abort()
+  }, [invite])
 
   const [items, setItems] = useState<Item[]>([])
   const nextId = useRef(1)
   const running = useRef(false)
   const [tick, setTick] = useState(0)
-
-  // Load the event, retrying while the API is unreachable.
+  const [stayHere, setStayHere] = useState(false)
+  const sentCount = items.filter(item => item.state === 'done').length
+  const canOpenLibrary = !embedded && !localDev && Boolean(emailUser)
+  const openingLibrary = canOpenLibrary && !stayHere && sentCount > 0 && sentCount === items.length
+  const wrappedUrl = event?.wrapped_enabled ? `/w/${encodeURIComponent(event.hashtag)}` : null
   useEffect(() => {
-    let cancelled = false
-    let timer: number | undefined
-    const load = () => {
-      getEvent(hashtag)
-        .then((info) => !cancelled && setEvent(info))
-        .catch((e: unknown) => {
-          if (cancelled) return
-          if (e instanceof NetworkError) timer = window.setTimeout(load, 2000)
-          else setLoadError(e instanceof Error ? e.message : 'Something went wrong.')
-        })
-    }
-    load()
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
-    }
-  }, [hashtag])
+    if (!openingLibrary) return
+    const timer = window.setTimeout(() => navigate(wrappedUrl ?? '/my-videos'), 5000)
+    return () => window.clearTimeout(timer)
+  }, [openingLibrary, wrappedUrl])
 
   const update = (id: number, change: Partial<Item>) =>
     setItems((list) => list.map((item) => (item.id === id ? { ...item, ...change } : item)))
@@ -53,21 +93,21 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
   useEffect(() => {
     if (running.current || !event) return
     const next = items.find((item) => item.state === 'queued')
-    if (!next) return
+    if (!next?.details) return
     running.current = true
-    uploadFile(event.hashtag, deviceId, next.file, next.seconds, (sent, phase) =>
+    uploadFile(event.hashtag, deviceId, next.file, next.seconds, next.details, (sent, phase) =>
       update(next.id, { sent, state: phase }),
     )
-      .then((result) =>
-        result.status === 'failed'
-          ? update(next.id, { state: 'failed', message: result.failure_reason ?? undefined })
-          : update(next.id, {
-              state: 'done',
-              sent: next.file.size,
-              clipId: result.clip_id,
-              token: result.token,
-            }),
-      )
+      .then((result) => {
+        if (result.status === 'failed') {
+          update(next.id, { state: 'failed', message: result.failure_reason ?? undefined })
+          return
+        }
+        update(next.id, {
+          state: 'done', sent: next.file.size, clipId: result.clip_id, token: result.token,
+        })
+        clipSent.current?.()
+      })
       .catch((e: unknown) =>
         update(next.id, {
           state: 'failed',
@@ -80,25 +120,80 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
       })
   }, [items, event, tick, deviceId])
 
+  const Container = embedded ? 'section' : 'main'
+  const containerClass = embedded ? 'upload upload-embedded' : 'upload page'
   if (loadError) {
     return (
-      <main className="upload page">
+      <Container className={containerClass}>
         <p className="upload-error" role="alert">{loadError}</p>
-      </main>
+      </Container>
     )
   }
   if (!event) {
     return (
-      <main className="upload page">
+      <Container className={containerClass}>
         <p className="upload-muted upload-loading">Loading…</p>
-      </main>
+      </Container>
     )
   }
 
   const { limits } = event
 
+  const handleReady = /^@?[A-Za-z0-9._]{1,30}$/.test(handle.trim())
+  const waitingForInvite = Boolean(invite && !verified)
+  const missing = [
+    ...(waitingForInvite ? ['wait for your Instagram invite to load'] :
+      handleReady ? [] : ['enter your Instagram username']),
+    ...(consent ? [] : ['accept the upload terms']),
+    ...(emailReady ? [] : ['verify your email']),
+  ]
+  const selectedCount = items.filter(item => item.state === 'selected').length
+  const checking = items.some(item => item.state === 'checking')
+  const uploading = items.some(item => ['queued', 'uploading', 'reconnecting', 'offline'].includes(item.state))
+  const canSend = event.open && selectedCount > 0 && !checking && !uploading && !confirming && missing.length === 0
+
+  async function sendSelected() {
+    if (!canSend || !detailsForm.current?.reportValidity() || !event) return
+    const details: UploadDetails = {
+      handle: handle.trim(),
+      getIdToken: emailUser ? () => emailUser.getIdToken() : undefined,
+      instagram_invite: verified ? invite ?? undefined : undefined,
+      consent,
+      consent_version: event.consent.version,
+    }
+    const selected = new Set(items.filter(item => item.state === 'selected').map(item => item.id))
+    if (details.instagram_invite) {
+      setConfirming(true)
+      setInviteError('')
+      try {
+        const response = await fetch('/api/instagram/invite/confirm', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: details.instagram_invite }),
+        })
+        if (response.status === 400) {
+          clearUploadInvite()
+          setInvite(null)
+          setVerified(false)
+          setHandle('')
+          setInviteError('This invitation has expired. Enter your Instagram username to continue.')
+          return
+        }
+        if (!response.ok) throw new Error()
+      } catch {
+        setInviteError('Could not confirm your Instagram invitation. Try uploading again.')
+        return
+      } finally {
+        setConfirming(false)
+      }
+    }
+    setStayHere(false)
+    setItems(list => list.map(item => selected.has(item.id) && item.state === 'selected'
+      ? { ...item, details, state: 'queued' } : item))
+  }
+
   const addFiles = async (files: File[]) => {
-    if (!files.length) return
+    if (!files.length || !event.open) return
 
     const added: Item[] = files.map((file) => ({
       id: nextId.current++,
@@ -112,7 +207,7 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
     for (const item of added) {
       const seconds = await readDuration(item.file)
       const problem = checkFile(item.file, seconds, limits)
-      update(item.id, problem ? { state: 'rejected', message: problem } : { state: 'queued', seconds })
+      update(item.id, problem ? { state: 'rejected', message: problem } : { state: 'selected', seconds })
     }
   }
 
@@ -122,13 +217,9 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
     void addFiles(files)
   }
 
-  const uploading = items.some((i) =>
-    ['queued', 'checking', 'uploading', 'reconnecting', 'offline'].includes(i.state),
-  )
-
   return (
-    <main className="upload page">
-      <header className="upload-header">
+    <Container className={containerClass}>
+      {!embedded && <header className="upload-header">
         <ClipArt seed={7} className="upload-header-art" />
         <div className="upload-header-copy">
           <p className="upload-tag">#{event.hashtag}</p>
@@ -138,7 +229,7 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
             you get your own recap of the night.
           </p>
         </div>
-      </header>
+      </header>}
 
       {!event.open && (
         <p className="upload-error" role="alert">
@@ -146,31 +237,89 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
         </p>
       )}
 
-      <section className="upload-card">
-        <DropZone enabled={event.open} onDrop={addFiles}>
-          <label className={`pill pill-primary pill-lg upload-pick${event.open ? '' : ' is-disabled'}`}>
-            <input
-              type="file"
-              accept="video/mp4,video/quicktime,.mp4,.mov"
-              multiple
-              disabled={!event.open}
-              onChange={onPick}
-            />
-            {items.length ? 'Add more videos' : 'Choose videos'}
-          </label>
-        </DropZone>
-        <p className="upload-muted">
-          MP4 or MOV, {limits.min_seconds} seconds to {limits.max_seconds / 60} minutes, up to{' '}
-          {formatBytes(limits.max_bytes)} each.
-        </p>
+      <section className="upload-card upload-flow" aria-label="Submit footage">
+        <section className="upload-stage">
+          <UploadStage number="01" title="Choose videos"
+            description="Add clips now. Nothing is sent until you complete the steps below and tap Upload." />
+          <DropZone enabled={event.open} onDrop={addFiles}>
+            <label className={event.open ? 'pill pill-primary pill-lg upload-pick' : 'pill pill-primary pill-lg upload-pick is-disabled'}>
+              <input
+                type="file"
+                accept="video/mp4,video/quicktime,.mp4,.mov"
+                multiple
+                disabled={!event.open}
+                onChange={onPick}
+              />
+              {items.length ? 'Add more videos' : 'Choose videos'}
+            </label>
+          </DropZone>
+          <p className="upload-muted upload-format-note">
+            MP4 or MOV · {limits.min_seconds} seconds to {limits.max_seconds / 60} minutes · Up to{' '}
+            {formatBytes(limits.max_bytes)} each
+          </p>
+          {items.length > 0 && (
+            <ul className="upload-list">
+              {items.map(item => (
+                <FileRow key={item.id} item={item}
+                  onRemove={() => setItems(list => list.filter(entry => entry.id !== item.id))} />
+              ))}
+            </ul>
+          )}
+        </section>
 
-        {items.length > 0 && (
-          <ul className="upload-list">
-            {items.map((item) => (
-              <FileRow key={item.id} item={item} />
-            ))}
-          </ul>
-        )}
+        {event.open && !localDev && <section className="upload-stage">
+          <UploadStage number="02" title="Verify your email" description="Use Google or get a sign-in link. No password needed." />
+          <UploadEmail user={emailUser} onUser={setEmailUser} invite={invite}
+            onInvite={setInvite} locked={uploading || confirming} />
+          {emailUser && <p className="upload-stage-link"><Link to="/my-videos">See my uploaded videos</Link></p>}
+        </section>}
+        {event.open && <form ref={detailsForm} className="upload-stage upload-details" onSubmit={event => event.preventDefault()}>
+          <UploadStage number={localDev ? '02' : '03'} title="Add your details"
+            description="We’ll use your Instagram username to credit any clip we publish." />
+          <label className="upload-field">
+            <span>Instagram username {verified && <strong className="upload-verified-tag">Verified</strong>}</span>
+            <input required autoCapitalize="none" autoComplete="off" spellCheck={false} pattern="@?[A-Za-z0-9._]{1,30}"
+              placeholder="@yourusername" value={handle} readOnly={verified} disabled={confirming} onChange={event => setHandle(event.target.value)} />
+          </label>
+          {verified && <button type="button" disabled={confirming} onClick={() => {
+            setVerified(false)
+            setInvite(null)
+            clearUploadInvite()
+            setInviteError('')
+          }}>Use a different username</button>}
+          {invite && !verified && <p role="status">Verifying Instagram username…</p>}
+          {inviteError && <p role="status">{inviteError}</p>}
+          <UploadPrivacy />
+          <label className="upload-consent">
+            <input type="checkbox" required disabled={confirming} checked={consent} onChange={event => setConsent(event.target.checked)} />
+            <span>{event.consent.text}</span>
+          </label>
+        </form>}
+        {event.open && <section className="upload-stage upload-submit">
+          {selectedCount > 0 && missing.length > 0 && (
+            <div className="upload-auth-note" role="status">
+              <strong>Before uploading:</strong>
+              <ul>{missing.map(step => <li key={step}>{step}</li>)}</ul>
+            </div>
+          )}
+          <Pill type="button" disabled={!canSend} onClick={() => void sendSelected()}>
+            {confirming ? 'Confirming invitation…' : selectedCount === 1 ? 'Upload 1 video' : selectedCount > 1 ? 'Upload ' + selectedCount + ' videos' : 'Upload videos'}
+          </Pill>
+        </section>}
+
+        {canOpenLibrary && sentCount > 0 && <section className="upload-complete">
+          <div role="status">
+            <h2>{sentCount === 1 ? '1 video uploaded' : `${sentCount} videos uploaded`}</h2>
+            <p>{openingLibrary
+              ? `Opening ${wrappedUrl ? 'your Wrapped' : 'My videos'} in five seconds.`
+              : 'Find your sent clips in My videos.'}</p>
+          </div>
+          <div className="upload-email-actions">
+            <PillLink to="/my-videos" size="sm">View my videos</PillLink>
+            {wrappedUrl && <PillLink to={wrappedUrl} size="sm">Open my Wrapped</PillLink>}
+            {openingLibrary && <Pill type="button" variant="ghost" size="sm" onClick={() => setStayHere(true)}>Stay here</Pill>}
+          </div>
+        </section>}
 
         {uploading && (
           <p className="upload-muted">
@@ -179,7 +328,19 @@ export default function UploadPage({ hashtag }: { hashtag: string }) {
           </p>
         )}
       </section>
-    </main>
+    </Container>
+  )
+}
+
+function UploadStage({ number, title, description }: { number: string; title: string; description: string }) {
+  return (
+    <header className="upload-stage-heading">
+      <span className="upload-stage-number" aria-hidden="true">{number}</span>
+      <div>
+        <h2>{title}</h2>
+        <p>{description}</p>
+      </div>
+    </header>
   )
 }
 
@@ -243,10 +404,11 @@ function DropZone({
   )
 }
 
-function FileRow({ item }: { item: Item }) {
+function FileRow({ item, onRemove }: { item: Item; onRemove: () => void }) {
   const pct = item.file.size ? Math.floor((item.sent / item.file.size) * 100) : 0
   const status = {
     checking: 'Checking…',
+    selected: 'Selected · not uploaded yet',
     queued: 'Waiting',
     uploading: `Uploading ${pct}%`,
     reconnecting: `Connection lost. Retrying… ${pct}%`,
@@ -260,7 +422,7 @@ function FileRow({ item }: { item: Item }) {
   return (
     <li className={`upload-item is-${item.state}`}>
       <div className="upload-item-top">
-        <span className="upload-item-name">{item.file.name}</span>
+        <span className="upload-item-name" title={item.file.name}>{item.file.name}</span>
         <span className="upload-muted">{formatBytes(item.file.size)}</span>
       </div>
       {showBar && (
@@ -271,6 +433,9 @@ function FileRow({ item }: { item: Item }) {
       <p className="upload-item-status" aria-live="polite">
         {status}
       </p>
+      {['checking', 'selected', 'rejected'].includes(item.state) && (
+        <Pill type="button" variant="ghost" size="sm" onClick={onRemove} aria-label={'Remove ' + item.file.name}>Remove</Pill>
+      )}
       {item.state === 'done' && item.clipId && item.token && (
         <ClipPreview file={item.file} clipId={item.clipId} token={item.token} />
       )}

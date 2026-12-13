@@ -8,7 +8,11 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
 from app.config import InstagramSettings
-from app.instagram import DEFAULT_REPLY, extract_story_mentions, process_story_mentions
+from app.instagram import (
+    DEFAULT_REPLY,
+    extract_story_mentions,
+    process_story_mentions,
+)
 from app.instagram_tokens import (
     InvalidInviteTokenError,
     InvitePayload,

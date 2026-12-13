@@ -41,7 +41,8 @@ export type SyncReport = {
 }
 
 export type SyncStatus = {
-  running: boolean
+  /** idle: nothing to do. waiting: it will start on its own. */
+  state: 'idle' | 'waiting' | 'running' | 'done' | 'failed'
   done: number
   total: number
   error: string | null
@@ -87,12 +88,6 @@ export async function getResults(hashtag: string): Promise<SyncReport | null> {
 
 export async function getStatus(hashtag: string): Promise<SyncStatus> {
   const res = await send(`${base(hashtag)}/status`)
-  if (!res.ok) throw await failure(res)
-  return (await res.json()) as SyncStatus
-}
-
-export async function runSync(hashtag: string): Promise<SyncStatus> {
-  const res = await send(`${base(hashtag)}/run`, { method: 'POST' })
   if (!res.ok) throw await failure(res)
   return (await res.json()) as SyncStatus
 }

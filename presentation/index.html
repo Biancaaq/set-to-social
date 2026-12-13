@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SetToSocial — From the crowd to the feed</title>
+  <link rel="icon" href="assets/favicon.svg">
+  <link rel="stylesheet" href="stage.css">
+  <script defer src="assets/gsap.min.js"></script>
+  <script defer src="stage.js"></script>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+  </svg>
+  <header>
+    <button id="home" aria-label="SetToSocial opening stage">SET<span>TO</span>SOCIAL</button>
+    <button class="round" id="full" aria-label="Toggle fullscreen" title="Fullscreen (F)">
+      <svg viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>
+    </button>
+  </header>
+  <main>
+    <div id="world">
+      <div id="venue"></div>
+      <div id="rig"></div>
+      <div id="wall">
+        <div class="strip"></div>
+        <div class="screen left"><div class="poster"></div></div>
+        <div class="screen center">
+          <div class="poster">
+            <div class="wave"></div>
+            <h1>SET <span>TO</span><br>SOCIAL</h1>
+            <p>From the crowd to the feed.</p>
+          </div>
+        </div>
+        <div class="screen right"><div class="poster"></div></div>
+        <div class="strip"></div>
+      </div>
+    </div>
+  </main>
+  <div id="shade"></div>
+  <footer>
+    <div class="count"><b id="number">01</b><div id="track"></div>06</div>
+    <button id="start">Start presentation <svg><use href="#arrow"/></svg></button>
+    <nav>
+      <button class="round" id="prev" aria-label="Previous slide"><svg><use href="#arrow"/></svg></button>
+      <button class="round" id="next" aria-label="Next slide"><svg><use href="#arrow"/></svg></button>
+    </nav>
+  </footer>
+  <div class="sr" aria-live="polite" id="status"></div>
+</body>
+</html>

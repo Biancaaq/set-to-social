@@ -2,6 +2,15 @@
 
 The existing [Web CI and Cloudflare Pages](.github/workflows/web.yml) workflow checks pull requests and builds the Vite app from `frontend/`. Production deployment runs on `ciobdev/set-to-social-deploy` main only and is disabled until `CLOUDFLARE_PAGES_ENABLED=true`. No manual upload is needed after setup.
 
+Production also needs the background worker as a second service: see [Worker_deployment.md](Worker_deployment.md).
+
+## Festival Wrapped
+
+1. In ACRCloud, configure commercial music recognition in a **File Scanning** container for recorded phone audio. If you have soundboard recordings, configure a second container for line-in audio in the same region. Copy the region, container IDs, and a Console API token to the private backend environment using the Wrapped settings in [the environment example](.env.example). Restart the API and background worker. [File Scanning API](https://docs.acrcloud.com/reference/console-api/file-scanning/file-scanning)
+2. Pilot on a test event with a known tracklist, a clean recording, and a few representative phone clips. Compare correct and wrong matches, recognition and genre coverage, timestamp accuracy, latency, and cost for each source. Include transitions and crowd noise. Calibrate the score and publication thresholds before turning on Wrapped for a live event.
+3. Personal Wrapped is available for all events when ACRCloud is configured. To publish festival highlights, select the event in **Staff → Wrapped** and set its end time and IANA time zone. An empty cutoff defaults to noon the next day in that zone. If using a clean audio reference, upload it under **Staff → Sync timeline** and let the worker sync it.
+4. Upload as a verified fan, open Wrapped from the upload confirmation or **My videos**, and verify that personal results appear. After the cutoff, check the festival counts against several known contributors and verify that a late upload only changes personal results. Only uploads that received the updated Wrapped consent are eligible.
+
 ## Firebase Google sign-in
 
 1. In Firebase project `set-to-social-35616`, register a Web app and enable **Authentication → Google**.

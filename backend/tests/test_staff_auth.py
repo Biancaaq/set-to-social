@@ -70,7 +70,7 @@ def test_google_visitor_can_only_read_sanitized_live_counts(
         ).status_code
         == 403
     )
-    assert client.post("/api/admin/events/FestivalMainStage/renders").status_code == 403
+    assert client.post("/api/admin/renders/1/finish").status_code == 403
 
 
 def test_owner_can_grant_or_downgrade_and_admins_run_the_event(
@@ -113,8 +113,8 @@ def test_owner_can_grant_or_downgrade_and_admins_run_the_event(
     assert login(client, VISITOR).json()["role"] == "admin"
     admin_cookie = client.cookies.get(staff_auth.COOKIE)
     assert client.get("/api/admin/events/FestivalMainStage").status_code == 200
-    # An admin may request a video; it fails here for lack of clips, not for lack of role.
-    assert client.post("/api/admin/events/FestivalMainStage/renders").status_code == 409
+    # An admin may work on videos; there is none here, which is not for lack of role.
+    assert client.post("/api/admin/renders/1/finish").status_code == 404
     assert (
         client.post(
             "/api/admin/access", json={"email": "other@example.org", "role": "admin"}

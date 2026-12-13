@@ -24,14 +24,17 @@ import uuid
 from pathlib import PurePath
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, Field
 from starlette.requests import ClientDisconnect
 
-from app import media
-from app.db import get_db, now
+from app import media, my_uploads
+from app.db import get_db, now, worker_state
+from app.routes.instagram import checked_invite
+from app.staff_auth import Identity
 from app.storage import LocalStorage
+from app.upload_auth import require_upload_email
 
 MAX_BYTES = 2 * 1024**3
 MIN_SECONDS = 5
@@ -41,10 +44,11 @@ EXTENSIONS = {".mp4", ".mov"}
 
 # Changing the wording means changing the version, so each contributor's record says
 # which text they agreed to (spec section 6).
-CONSENT_VERSION = "2026-12-12"
+CONSENT_VERSION = "2026-12-13-upload-3"
 CONSENT_TEXT = (
     "I filmed these videos myself and I am 18 or over. I let the organizer edit "
-    "and publish them with credit to me. I keep ownership of my videos."
+    "and publish them with credit to me. For events with Wrapped, I agree to "
+    "audio recognition for personal and aggregate event stats. I keep ownership of my videos."
 )
 
 HANDLE_RE = re.compile(r"^[A-Za-z0-9._]{1,30}$")
@@ -132,12 +136,17 @@ def progress(clip: sqlite3.Row, store: LocalStorage) -> dict:
 
 
 @router.get("/events/{hashtag}")
-def get_event(hashtag: str, conn: Db) -> dict:
+def get_event(hashtag: str, conn: Db, request: Request) -> dict:
     event = find_event(conn, hashtag)
     return {
         "name": event["name"],
         "hashtag": event["hashtag"],
         "open": event["status"] == "open",
+        "wrapped_enabled": request.app.state.wrapped_recognition
+        or conn.execute(
+            "SELECT 1 FROM wrapped_events WHERE event_id = ?", (event["id"],)
+        ).fetchone()
+        is not None,
         "consent": {"version": CONSENT_VERSION, "text": CONSENT_TEXT},
         "limits": {
             "extensions": sorted(EXTENSIONS),
@@ -151,8 +160,7 @@ def get_event(hashtag: str, conn: Db) -> dict:
 class StartUpload(BaseModel):
     # Random and kept in the browser. It also guards resuming, so it must be unguessable.
     device_id: str = Field(pattern=r"^[A-Za-z0-9-]{16,64}$")
-    # The upload page doesn't ask for these at the moment. The API still takes them.
-    email: EmailStr | None = None
+    instagram_invite: str | None = Field(default=None, max_length=2048)
     handle: str | None = Field(default=None, max_length=40)
     handle_platform: Literal["instagram", "tiktok"] | None = None
     consent: bool = False
@@ -164,29 +172,48 @@ class StartUpload(BaseModel):
 
 
 @router.post("/events/{hashtag}/clips", status_code=201)
-def start_upload(hashtag: str, body: StartUpload, conn: Db, request: Request) -> dict:
+def start_upload(
+    hashtag: str,
+    body: StartUpload,
+    conn: Db,
+    request: Request,
+    identity: Annotated[Identity | None, Depends(require_upload_email)],
+) -> dict:
     event = find_event(conn, hashtag)
     if event["status"] != "open":
         raise reject("closed", "Uploads for this event are closed.", 409)
 
-    # The upload page doesn't ask for consent at the moment, so it's optional. When it
-    # isn't given, nothing is recorded: later steps can tell those clips apart.
-    consented = body.consent
-    if consented and body.consent_version != CONSENT_VERSION:
+    if not body.consent:
+        raise reject(
+            "consent", "Confirm that the organizer has permission to use your videos."
+        )
+    if body.consent_version != CONSENT_VERSION:
         raise reject(
             "consent",
             "The consent text has changed. Reload the page and read it again.",
         )
 
     handle = (body.handle or "").strip().lstrip("@") or None
-    platform = body.handle_platform if handle else None
-    if handle and not HANDLE_RE.fullmatch(handle):
+    igsid = None
+    if body.instagram_invite:
+        invite = checked_invite(body.instagram_invite)
+        participant = conn.execute(
+            "SELECT username FROM instagram_participants WHERE igsid = ? AND registered_at IS NOT NULL",
+            (invite.igsid,),
+        ).fetchone()
+        if participant is None:
+            raise reject(
+                "handle", "Confirm your Instagram invitation before uploading."
+            )
+        handle = participant["username"]
+        igsid = invite.igsid
+    if not handle or not HANDLE_RE.fullmatch(handle):
         raise reject(
             "handle",
             "A handle can only have letters, numbers, dots and underscores, up to 30 characters.",
         )
-    if handle and platform is None:
-        raise reject("handle", "Say whether your handle is on Instagram or TikTok.")
+    if body.handle_platform == "tiktok" and igsid is None:
+        raise reject("handle", "Enter your Instagram username.")
 
     ext = PurePath(body.filename).suffix.lower()
     if ext not in EXTENSIONS:
@@ -202,30 +229,38 @@ def start_upload(hashtag: str, body: StartUpload, conn: Db, request: Request) ->
         raise reject("duration", message)
 
     timestamp = now()
+    # Scope resumable uploads to the verified account as well as the browser.
+    device_id = (
+        hash_token(f"{identity.uid}:{body.device_id}") if identity else body.device_id
+    )
     contributor_id = conn.execute(
         """
         INSERT INTO contributors
             (event_id, device_id, email, handle, handle_platform,
-             consent_version, consented_at, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             consent_version, consented_at, created_at, instagram_igsid, firebase_uid)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (event_id, device_id) DO UPDATE SET
             -- Leaving something out later doesn't erase what was given earlier.
             email = COALESCE(excluded.email, email),
-            handle = COALESCE(excluded.handle, handle),
-            handle_platform = COALESCE(excluded.handle_platform, handle_platform),
+            handle = excluded.handle,
+            handle_platform = excluded.handle_platform,
+            instagram_igsid = excluded.instagram_igsid,
+            firebase_uid = excluded.firebase_uid,
             consent_version = COALESCE(excluded.consent_version, consent_version),
             consented_at = COALESCE(excluded.consented_at, consented_at)
         RETURNING id
         """,
         (
             event["id"],
-            body.device_id,
-            body.email,
+            device_id,
+            identity.email if identity else None,
             handle,
-            platform,
-            CONSENT_VERSION if consented else None,
-            timestamp if consented else None,
+            "instagram",
+            CONSENT_VERSION,
             timestamp,
+            timestamp,
+            igsid,
+            identity.uid if identity else None,
         ),
     ).fetchone()[0]
 
@@ -242,7 +277,7 @@ def start_upload(hashtag: str, body: StartUpload, conn: Db, request: Request) ->
     if clip is not None:
         # Same fan, same file: continue it. The old token stops working.
         conn.execute(
-            "UPDATE clips SET token_hash = ?, updated_at = ? WHERE id = ?",
+            "UPDATE clips SET token_hash = ?, updated_at = ?, wrapped_consent = 1 WHERE id = ?",
             (hash_token(token), timestamp, clip["id"]),
         )
         clip_id, key = clip["id"], clip["storage_key"]
@@ -254,8 +289,8 @@ def start_upload(hashtag: str, body: StartUpload, conn: Db, request: Request) ->
             """
             INSERT INTO clips
                 (id, contributor_id, original_name, size_bytes, storage_key,
-                 status, token_hash, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, 'uploading', ?, ?, ?)
+                 status, token_hash, created_at, updated_at, wrapped_consent)
+            VALUES (?, ?, ?, ?, ?, 'uploading', ?, ?, ?, 1)
             """,
             (
                 clip_id,
@@ -290,8 +325,9 @@ def upload_status(
     clip = authorized_clip(conn, clip_id, authorization)
     return {
         **progress(clip, storage(request)),
-        # False when this server has no ffmpeg, so the page stops waiting for a copy.
-        "can_compress": request.app.state.worker.find_ffmpeg() is not None,
+        # False when no worker with ffmpeg is running, so the page stops waiting for a
+        # copy.
+        "can_compress": worker_state(conn)[1],
     }
 
 
@@ -301,15 +337,25 @@ def preview(
     conn: Db,
     request: Request,
     authorization: Annotated[str | None, Header()] = None,
+    session: Annotated[str | None, Cookie(alias=my_uploads.COOKIE)] = None,
 ) -> FileResponse:
-    """The compressed copy, for the fan to watch what they sent."""
-    clip = authorized_clip(conn, clip_id, authorization)
-    if not clip["preview_key"]:
-        raise HTTPException(
-            404, detail={"message": "The compressed copy isn't ready yet."}
-        )
+    """A capability for an upload preview, or account-owned playback."""
+    if authorization:
+        clip = authorized_clip(conn, clip_id, authorization)
+        if not clip["preview_key"]:
+            raise HTTPException(
+                404, detail={"message": "The compressed copy isn't ready yet."}
+            )
+        key = clip["preview_key"]
+    else:
+        clip = my_uploads.owned_video(conn, clip_id, session)
+        key = clip["preview_key"] or clip["storage_key"]
+    store = storage(request)
+    if not store.path(key).is_file():
+        raise HTTPException(404, detail={"message": "Video not found."})
+    mime = "video/quicktime" if key.lower().endswith(".mov") else "video/mp4"
     return FileResponse(
-        storage(request).path(clip["preview_key"]), media_type="video/mp4"
+        store.path(key), media_type=mime, headers={"Cache-Control": "private, no-store"}
     )
 
 
@@ -367,7 +413,6 @@ async def upload_chunk(
             )
         elif offset == total:
             finish(conn, store, clip)
-            request.app.state.worker.notify()
     _locks.pop(clip_id, None)
 
     clip = conn.execute("SELECT * FROM clips WHERE id = ?", (clip_id,)).fetchone()
@@ -397,7 +442,8 @@ def finish(conn: sqlite3.Connection, store: LocalStorage, clip: sqlite3.Row) -> 
     # The next step, the compressed copy (spec II), isn't built yet, so the clip waits
     # here. When it is, it moves on to "compressing".
     conn.execute(
-        "UPDATE clips SET status = 'uploaded', duration_s = ?, updated_at = ? WHERE id = ?",
+        "UPDATE clips SET status = 'uploaded', duration_s = ?, updated_at = ?, "
+        "uploaded_at = unixepoch() WHERE id = ?",
         (duration, now(), clip["id"]),
     )
     conn.commit()

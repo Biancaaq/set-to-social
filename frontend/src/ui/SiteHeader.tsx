@@ -20,16 +20,18 @@ const MENUS: Menu[] = [
       {
         heading: 'For fans',
         items: [
-          { to: uploadPath, title: 'Upload clips', text: 'Film, send, done. No app, no password.', icon: '↑' },
+          { to: uploadPath, title: 'Upload clips', text: 'Verify your email and send your clips. No app needed.', icon: '↑' },
+          ...(!localDev ? [{ to: '/my-videos', title: 'My videos & Wrapped', text: 'Find your uploads and festival recap.', icon: '▶' }] : []),
           { to: '/events', title: 'Concert replay', text: 'Relive the night. Jump to any song, switch phones.', icon: '▶' },
-          { to: '/w/festival', title: 'Your Wrapped', text: 'Your night in five cards, and your reward.', icon: '★' },
+          { to: '/w/festival', title: 'Sample Wrapped', text: 'See an example festival recap.', icon: '★' },
         ],
       },
       {
         heading: 'For staff',
         items: [
-          { to: '/staff/footage', title: 'Footage', text: 'Every phone on one synced timeline.', icon: '≋' },
-          { to: '/staff/review', title: 'Review', text: 'Swipe right to approve a finished video.', icon: '⇆' },
+          { to: '/staff/footage', title: 'Upload', text: 'Add clips and see how each one is doing.', icon: '↑' },
+          { to: '/staff/review', title: 'Select & Sync', text: 'Swipe, pick from a list, or let it choose.', icon: '⇆' },
+          { to: '/staff/video', title: 'Video', text: 'Watch it, copy the caption, download it.', icon: '▶' },
           { to: '/staff', title: 'Organizer access', text: 'Sign in to run your event.', icon: '◉' },
         ],
       },
@@ -137,7 +139,7 @@ export function SiteHeader() {
             Try it
           </Link>
           <Link to="/staff/review" className="site-nav-link">
-            Review
+            Select
           </Link>
 
           {open !== null && (
@@ -172,7 +174,7 @@ export function SiteHeader() {
           <PillLink to={uploadPath} variant="ghost" className="site-hide-s">
             Upload clips
           </PillLink>
-          <PillLink to="/staff">{localDev ? 'Staff demo' : 'Staff login'}</PillLink>
+          <PillLink to="/staff">{localDev ? 'Local staff' : 'Staff login'}</PillLink>
           <button
             type="button"
             className="site-burger"

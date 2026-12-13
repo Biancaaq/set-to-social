@@ -1,4 +1,5 @@
 import { uploadPath } from '../eventLink'
+import { localDev } from '../localDev'
 import { Link } from './router'
 import './siteFooter.css'
 
@@ -10,9 +11,10 @@ export function SiteFooter() {
       </Link>
       <nav aria-label="Footer">
         <Link to={uploadPath}>Upload clips</Link>
-        <Link to="/w/festival">Wrapped</Link>
-        <Link to="/staff/footage">Footage</Link>
-        <Link to="/staff/review">Review</Link>
+        {!localDev && <Link to="/my-videos">My videos</Link>}
+        <Link to="/w/festival">Sample Wrapped</Link>
+        <Link to="/staff/footage">Staff upload</Link>
+        <Link to="/staff/review">Select segments</Link>
         <Link to="/staff">Organizer access</Link>
       </nav>
     </footer>

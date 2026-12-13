@@ -1,8 +1,8 @@
 /*
- * Sample data for the screens whose API isn't built yet: Footage, Review and Wrapped.
- * Shapes follow backend/app/pipeline/models.py (SyncedClip, Moment, Segment, EditPlan),
- * so swapping in real responses later changes as little as possible. Every screen that
- * uses this says so on screen: it is demo data, not a real event.
+ * Sample data for what has no API yet: the landing page, the Wrapped story, and the
+ * Sample data section of the staff Event screen. Shapes follow
+ * backend/app/pipeline/models.py (SyncedClip, Moment, Segment, EditPlan). The real
+ * staff screens don't use it.
  */
 
 export type Mood = 'energetic' | 'calm'
@@ -211,6 +211,3 @@ export const formatTime = (s: number) => {
   const m = Math.floor(s / 60)
   return `${m}:${Math.floor(s % 60).toString().padStart(2, '0')}`
 }
-
-export const songAt = (t: number) =>
-  [...EVENT.setlist].reverse().find((item) => item.start <= t)?.song ?? EVENT.setlist[0].song

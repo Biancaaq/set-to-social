@@ -2,8 +2,8 @@
 
 Run: uv run --directory backend python -m tools.sync_event [--event-id 1]
 
-The staff screen does the same with its "Run sync" button. This is for scripts and for
-watching the progress in a terminal.
+The worker does the same by itself (app.worker). This is for scripts and for watching
+the progress in a terminal.
 """
 
 import argparse

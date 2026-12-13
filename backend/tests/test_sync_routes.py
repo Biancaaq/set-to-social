@@ -1,5 +1,4 @@
 import json
-import time
 from contextlib import closing
 from pathlib import Path
 
@@ -8,7 +7,6 @@ from fastapi.testclient import TestClient
 
 from app import db
 from app.db import DEMO_EVENT
-from app.sync import routes
 from app.sync.report import result_path
 
 CLIP_ID = "ab" * 16
@@ -35,15 +33,6 @@ def add_clip(root: Path, preview: bytes | None) -> None:
         path.write_bytes(preview)
 
 
-def wait_until_done(staff: TestClient) -> dict:
-    for _ in range(100):
-        state = staff.get(f"/api/admin/sync/events/{HASHTAG}/status").json()
-        if not state["running"]:
-            return state
-        time.sleep(0.02)
-    raise AssertionError("sync never finished")
-
-
 def test_results_are_missing_until_sync_has_run(staff: TestClient) -> None:
     response = staff.get(f"/api/admin/sync/events/{HASHTAG}/results")
 
@@ -53,7 +42,6 @@ def test_results_are_missing_until_sync_has_run(staff: TestClient) -> None:
 def test_unknown_event_is_not_found(staff: TestClient) -> None:
     assert staff.get("/api/admin/sync/events/Nope/results").status_code == 404
     assert staff.get("/api/admin/sync/events/Nope/status").status_code == 404
-    assert staff.post("/api/admin/sync/events/Nope/run").status_code == 404
 
 
 def test_saved_results_are_returned(staff: TestClient, tmp_path: Path) -> None:
@@ -69,70 +57,15 @@ def test_saved_results_are_returned(staff: TestClient, tmp_path: Path) -> None:
     assert response.json() == {**report, "mode": "clips"}
 
 
-def test_run_needs_ffmpeg(staff: TestClient) -> None:
-    response = staff.post(f"/api/admin/sync/events/{HASHTAG}/run")
-
-    assert response.status_code == 503
-    assert "ffmpeg" in response.json()["detail"]["message"]
-
-
-def test_run_reports_progress_and_finishes(
-    staff: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def fake(root: Path, event_id: int, progress) -> dict:
-        progress(3, 6)
-        return {}
-
-    monkeypatch.setattr(routes, "find_ffmpeg", lambda: "ffmpeg")
-    monkeypatch.setattr(routes, "run_event_sync", fake)
-
-    started = staff.post(f"/api/admin/sync/events/{HASHTAG}/run")
-    state = wait_until_done(staff)
-
-    assert started.status_code == 202
-    assert state == {
-        "running": False,
-        "done": 3,
-        "total": 6,
+def test_status_before_there_is_anything_to_sync(staff: TestClient) -> None:
+    assert staff.get(f"/api/admin/sync/events/{HASHTAG}/status").json() == {
+        "state": "idle",
+        "done": 0,
+        "total": 0,
         "error": None,
         "has_reference": False,
     }
-
-
-def test_a_failed_run_says_why(
-    staff: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def broken(root: Path, event_id: int, progress) -> dict:
-        raise RuntimeError("clip x has no audio")
-
-    monkeypatch.setattr(routes, "find_ffmpeg", lambda: "ffmpeg")
-    monkeypatch.setattr(routes, "run_event_sync", broken)
-
-    staff.post(f"/api/admin/sync/events/{HASHTAG}/run")
-    state = wait_until_done(staff)
-
-    assert state["error"] == "clip x has no audio"
-
-
-def test_a_second_run_is_refused_while_one_is_running(
-    staff: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import threading
-
-    release = threading.Event()
-    monkeypatch.setattr(routes, "find_ffmpeg", lambda: "ffmpeg")
-    monkeypatch.setattr(
-        routes,
-        "run_event_sync",
-        lambda root, event_id, progress: release.wait(5) and {},
-    )
-
-    first = staff.post(f"/api/admin/sync/events/{HASHTAG}/run")
-    second = staff.post(f"/api/admin/sync/events/{HASHTAG}/run")
-    release.set()
-    wait_until_done(staff)
-
-    assert (first.status_code, second.status_code) == (202, 409)
+    assert staff.post(f"/api/admin/sync/events/{HASHTAG}/run").status_code == 404
 
 
 def test_preview_supports_seeking(staff: TestClient, tmp_path: Path) -> None:
