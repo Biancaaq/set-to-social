@@ -460,3 +460,45 @@
 .upload-submit > .pill { min-height: 3rem; }
 .upload-submit .upload-auth-note ul { margin: .25rem 0 0; padding-inline-start: 1.25rem; }
 .upload-list .upload-item > .pill { margin-top: .5rem; }
+
+.upload-preferences {
+  flex: 1 1 100%;
+  min-width: 0;
+  padding: .65rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+}
+.upload-preferences summary {
+  display: list-item;
+  min-height: 2rem;
+  padding-block: .25rem;
+  cursor: pointer;
+  font-size: .9rem;
+  font-weight: 650;
+}
+.upload-preferences summary span {
+  margin-inline-start: .35rem;
+  color: var(--text-2);
+  font-size: .78rem;
+  font-weight: 400;
+}
+.upload-preferences-form {
+  display: grid;
+  gap: .65rem;
+  padding-top: .55rem;
+}
+.upload-preferences-form .pill { justify-self: start; }
+.upload-preferences-form select {
+  max-width: 18rem;
+  min-height: 2.8rem;
+  padding: .55rem .75rem;
+  border: 1px solid #565660;
+  border-radius: .7rem;
+  background: #202026;
+  color: #f5f4fa;
+  font: inherit;
+}
+.upload-preferences-form select:focus-visible {
+  outline: 2px solid #a69bff;
+  outline-offset: 2px;
+}

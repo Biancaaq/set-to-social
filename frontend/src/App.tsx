@@ -9,6 +9,7 @@ import UploadPage from './upload/UploadPage'
 
 const SyncPage = lazy(() => import('./sync/SyncPage'))
 const StaffArea = lazy(() => import('./staff/StaffArea'))
+const AudienceAnalytics = lazy(() => import('./staff/AudienceAnalytics'))
 const AccessPage = lazy(() => import('./staff/AccessPage'))
 const SubmissionsPage = lazy(() => import('./staff/SubmissionsPage'))
 const StaffHub = lazy(() => import('./staff/StaffHub'))
@@ -39,6 +40,7 @@ function Screen({ path }: { path: string }) {
   if (upload) return <UploadPage key={upload[1]} hashtag={decodeURIComponent(upload[1])} />
   if (localDev && /^\/(?:signup|staff\/(?:access|submissions))\/?$/.test(path)) return <LocalOnlyNotice />
   if (/^\/my-videos\/?$/.test(path)) return localDev ? <LocalOnlyNotice /> : <MyVideos />
+  if (/^\/staff\/analytics\/?$/.test(path)) return <AudienceAnalytics />
   if (/^\/staff\/overview\/?$/.test(path)) return <StaffOverview />
   if (/^\/staff\/wrapped\/?$/.test(path)) return <WrappedSettings />
   if (/^\/staff\/footage\/?$/.test(path)) return <Footage />

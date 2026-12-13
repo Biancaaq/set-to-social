@@ -163,3 +163,31 @@ test('staff Replay and Sync forward only the staff cookie and preserve backend a
   assert.equal((await send(sync + '/run', 'POST', { Cookie: incoming, Origin: 'https://other.example' })).status, 403)
   assert.equal(calls.length, cases.length * 2)
 })
+
+test('fan preferences forward exact authenticated reads and writes without cookies or caching', async t => {
+  const path = '/api/me/audience-preferences'
+  const headers = { Authorization: 'Bearer fixture', Cookie: '__Secure-ssc_fan_video=' + 'a'.repeat(43) }
+  const proxy = t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    assert.equal(url, env.API_ORIGIN + path)
+    assert.equal(opts.headers.get('Authorization'), headers.Authorization)
+    assert.equal(opts.headers.get('Cookie'), null)
+    if (opts.method === 'PUT') assert.equal(await new Response(opts.body).text(), '{"marketing_opt_in":false,"age_band":null}')
+    return Response.json({ marketing_opt_in: false, age_band: null }, {
+      headers: { 'Set-Cookie': 'never=forward; Secure', 'Cache-Control': 'public' },
+    })
+  })
+
+  for (const [method, body] of [
+    ['GET', undefined], ['PUT', '{"marketing_opt_in":false,"age_band":null}'],
+  ]) {
+    const response = await send(path, method, { ...headers, Origin: site, 'Content-Type': 'application/json' }, body)
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('Set-Cookie'), null)
+    assert.equal(response.headers.get('Cache-Control'), 'private, no-store')
+  }
+
+  assert.equal((await send(path, 'DELETE', headers)).status, 404)
+  assert.equal((await send(path + '/other', 'GET', headers)).status, 404)
+  assert.equal((await send(path, 'PUT', { ...headers, Origin: 'https://other.invalid' }, '{}')).status, 403)
+  assert.equal(proxy.mock.callCount(), 2)
+})

@@ -3,7 +3,15 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app import admin, db, my_uploads, staff_auth, uploads, wrapped
+from app import (
+    admin,
+    audience_preferences,
+    db,
+    my_uploads,
+    staff_auth,
+    uploads,
+    wrapped,
+)
 from app.acrcloud import Scanning
 from app.replay.routes import public as replay_public
 from app.replay.routes import staff as replay_staff
@@ -43,6 +51,7 @@ def create_app(*, local: bool = False) -> FastAPI:
     app.include_router(replay_staff)
     app.include_router(uploads.router)
     app.include_router(my_uploads.router)
+    app.include_router(audience_preferences.router)
     app.include_router(wrapped.router)
     app.include_router(staff_auth.router)
     app.include_router(admin.router)

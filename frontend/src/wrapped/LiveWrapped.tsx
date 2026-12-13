@@ -2,12 +2,15 @@ import { useEffect, useState } from 'react'
 import type { User } from '@firebase/auth'
 import { UploadEmail } from '../upload/UploadEmail'
 import { PillLink } from '../ui/Pill'
-import { WrappedStory } from './Wrapped'
+import { WrappedStory } from './WrappedStory'
+import { recordingTime, sharedFavoriteCard, topArtistsCard, topTracksCard, type SharedFavorite, type TrackRank, type WrappedCard } from './WrappedCards'
 import '../upload/UploadPage.css'
 
 type Rank = { name: string; value: number }
 type Rankings = { artists: Rank[]; genres: Rank[] }
 type Recap = Rankings & {
+  tracks?: TrackRank[]
+  shared_favorite?: SharedFavorite | null
   event: string
   enabled: boolean
   clip_count: number
@@ -20,12 +23,6 @@ type Recap = Rankings & {
 
 const ignoreInvite = () => {}
 const plural = (count: number, noun: string) => count === 1 ? noun : noun + 's'
-
-function recordingTime(seconds: number) {
-  const count = Math.max(1, Math.round(seconds))
-  const minutes = Math.floor(count / 60)
-  return minutes ? minutes + 'm ' + count % 60 + 's' : count + 's'
-}
 
 function rankingCard(label: string, rows: Rank[], contributors?: number) {
   return {
@@ -46,7 +43,7 @@ function rankingCard(label: string, rows: Rank[], contributors?: number) {
 }
 
 function PersonalRecap({ data, hashtag }: { data: Recap; hashtag: string }) {
-  const cards = [{
+  const cards: WrappedCard[] = [{
     label: 'Your recordings',
     bg: '#1c1835',
     ink: '#fff',
@@ -62,7 +59,9 @@ function PersonalRecap({ data, hashtag }: { data: Recap; hashtag: string }) {
         <p>Too few contributors had matches to publish festival rankings.</p>}
     </>,
   }]
-  if (data.artists.length) cards.push(rankingCard('Your top recorded artists', data.artists))
+  if (data.artists.length) cards.push(topArtistsCard(data.artists))
+  if (data.shared_favorite) cards.push(sharedFavoriteCard(data.shared_favorite))
+  if (data.tracks?.length) cards.push(topTracksCard(data.tracks))
   if (data.genres.length) cards.push(rankingCard('Your top recorded genres', data.genres))
   if (data.festival?.artists.length) cards.push(rankingCard('Festival’s most recorded artists', data.festival.artists, data.festival.artists_contributors))
   if (data.festival?.genres.length) cards.push(rankingCard('Festival’s most recorded genres', data.festival.genres, data.festival.genres_contributors))
@@ -128,7 +127,7 @@ export default function LiveWrapped({ hashtag }: { hashtag: string }) {
       </section>
     </main>
     </div>
-    {recap?.enabled && !!recap.clip_count && <PersonalRecap data={recap} hashtag={hashtag} />}
+    {recap?.enabled && !!recap.clip_count && <PersonalRecap key={user?.uid + ":" + hashtag} data={recap} hashtag={hashtag} />}
   </>
 }
 

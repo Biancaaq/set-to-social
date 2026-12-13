@@ -110,9 +110,12 @@
 .wr-card {
   position: relative;
   display: grid;
-  align-content: center;
-  gap: 1rem;
-  padding: 1.4rem;
+  align-content: safe center;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  gap: clamp(0.55rem, 2svh, 1rem);
+  padding: clamp(0.8rem, 4%, 1.4rem);
   cursor: pointer;
   animation: wr-in 0.55s var(--ease-spring);
 }
@@ -154,90 +157,9 @@
   opacity: 0.8;
 }
 
-.wr-numbers {
-  display: grid;
-  gap: 0.6rem;
-}
-
-.wr-numbers p {
-  margin: 0;
-  font-weight: 600;
-  animation: wr-in 0.6s var(--ease-spring) both;
-}
-
-.wr-numbers p:nth-child(2) {
-  animation-delay: 0.15s;
-}
-
-.wr-numbers p:nth-child(3) {
-  animation-delay: 0.3s;
-}
-
-.wr-big {
-  display: block;
-  font-size: clamp(3.4rem, 18vw, 5rem);
-  line-height: 0.85;
-}
-
-.wr-songs {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 0.35rem;
-}
-
-.wr-songs li {
-  font-size: clamp(1.2rem, 6vw, 1.6rem);
-  opacity: 0.3;
-}
-
-.wr-songs li.is-yours {
-  opacity: 1;
-  animation: wr-in 0.6s var(--ease-spring) both;
-}
-
-.wr-songs li.is-yours::after {
-  content: ' ●';
-  color: var(--pink);
-}
-
-.wr-shot {
-  position: absolute !important;
-  inset: -6rem 0 0;
-}
-
-.wr-shot-copy {
-  align-self: end;
-  margin-top: auto;
-  padding-top: 55%;
-  display: grid;
-  gap: 0.6rem;
-}
-
-.wr-chips {
-  display: flex;
-  gap: 0.4rem;
-  margin: 0;
-}
-
 .wr-title {
   margin: 0;
   font-size: clamp(1.8rem, 9vw, 2.4rem);
-}
-
-.wr-huge {
-  margin: 0;
-  font-size: clamp(4.5rem, 26vw, 7rem);
-  line-height: 0.8;
-  animation: wr-pop 0.7s 0.1s var(--ease-spring) both;
-}
-
-@keyframes wr-pop {
-  from {
-    transform: scale(0.4) rotate(-8deg);
-    opacity: 0;
-  }
 }
 
 .wr-text {
@@ -245,38 +167,15 @@
   line-height: 1.45;
 }
 
-.wr-mini {
-  width: 42%;
-  aspect-ratio: 9 / 16;
-  border-radius: 14px;
-  transform: rotate(4deg);
-  box-shadow: 0 20px 40px rgb(0 0 0 / 0.35);
-}
-
-.wr-code {
-  margin: 0;
-  padding: 1rem;
-  border-radius: 14px;
-  border: 2px dashed currentColor;
-  font-family: ui-monospace, 'Cascadia Mono', monospace;
-  font-size: clamp(1.1rem, 6vw, 1.5rem);
-  font-weight: 700;
-  text-align: center;
-  letter-spacing: 0.06em;
-}
-
 .wr-foot {
   position: relative;
   z-index: 3;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 0.5rem;
-  padding: 0.8rem 0.9rem 1rem;
-}
-
-.wr-foot .demo-note {
-  background: rgb(0 0 0 / 0.55);
+  padding: 0.4rem 0.9rem 1rem;
 }
 
 .wrapped-hint {
@@ -284,4 +183,102 @@
   margin: 0;
   font-size: 0.8rem;
   color: var(--text-2);
+}
+
+.wr-hero-stat {
+  margin: 0;
+  font-size: clamp(3.5rem, 14vw, 6.5rem);
+  line-height: 0.9;
+  overflow-wrap: anywhere;
+}
+
+.wr-micro {
+  margin: 0;
+  opacity: 0.82;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.wr-stats {
+  display: grid;
+  gap: 0.18rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wr-stats li {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 0.45rem;
+  padding-block: 0.35rem;
+  border-bottom: 1px solid color-mix(in oklab, var(--ink) 20%, transparent);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.wr-stats li:last-child { border-bottom: 0; }
+
+.wr-stats li > :last-child,
+.wr-stats small {
+  font-size: 0.72rem;
+  opacity: 0.85;
+}
+
+.wr-rank-num {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in oklab, var(--ink) 15%, transparent);
+}
+
+.wr-track small { display: block; }
+
+.wr-sample-badge {
+  flex-basis: 100%;
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.wr-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 1;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.wr-controls .pill {
+  min-height: 2.75rem;
+  color: var(--ink);
+  border-color: color-mix(in oklab, var(--ink) 45%, transparent);
+  background: transparent;
+}
+
+.wr-controls .pill:hover:not(:disabled) {
+  color: var(--bg);
+  background: var(--ink);
+}
+
+@media (max-width: 500px) {
+  .wrapped-phone {
+    width: min(100%, 420px);
+    height: min(690px, calc(100svh - 3.75rem));
+    aspect-ratio: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wrapped * {
+    animation: none !important;
+    transition: none !important;
+  }
 }

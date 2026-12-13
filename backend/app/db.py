@@ -10,6 +10,19 @@ from fastapi import Request
 from app.lock import lock_file
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS audience_preferences (
+    uid              TEXT PRIMARY KEY NOT NULL,
+    age_band         TEXT CHECK (age_band IN ('18-24', '25-34', '35-44', '45-54', '55-64', '65+')),
+    marketing_opt_in INTEGER NOT NULL CHECK (marketing_opt_in IN (0, 1)),
+    updated_at       TEXT NOT NULL,
+    consent_version  TEXT,
+    consented_at     TEXT,
+    CHECK (
+        (marketing_opt_in = 0 AND consent_version IS NULL AND consented_at IS NULL)
+        OR (marketing_opt_in = 1 AND consent_version IS NOT NULL AND consented_at IS NOT NULL)
+    )
+);
+
 CREATE TABLE IF NOT EXISTS staff_blocks (
     email      TEXT PRIMARY KEY COLLATE NOCASE,
     status     TEXT NOT NULL CHECK (status IN ('suspended', 'removed')),

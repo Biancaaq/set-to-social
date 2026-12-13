@@ -1,13 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { FirebaseError } from '@firebase/app'
 import {
-  GoogleAuthProvider, isSignInWithEmailLink, onIdTokenChanged,
+  GoogleAuthProvider, getAdditionalUserInfo, isSignInWithEmailLink, onIdTokenChanged,
   sendSignInLinkToEmail, signInWithEmailLink, signInWithPopup, signOut, type User,
 } from '@firebase/auth'
 import { getUploadAuth } from '../firebase'
 import { Pill } from '../ui/Pill'
 import { GoogleButton } from '../ui/GoogleButton'
 import { uploadInviteKey } from './instagramInvite'
+import { AudiencePreferences } from './AudiencePreferences'
 
 type Pending = { email: string; invite: string | null; expires: number }
 const pendingKey = () => 'settosocial.upload-email:' + location.pathname
@@ -55,6 +56,7 @@ export function UploadEmail({ user, onUser, invite, onInvite, locked }: {
   const [email, setEmail] = useState(() => returnLink ? readPending()?.email ?? '' : '')
   const [busy, setBusy] = useState(false)
   const [ready, setReady] = useState(false)
+  const [newAccount, setNewAccount] = useState<string | null>(null)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
 
@@ -90,6 +92,7 @@ export function UploadEmail({ user, onUser, invite, onInvite, locked }: {
         clearPending()
         history.replaceState(history.state, '', location.pathname + location.hash)
         setReturnLink(null)
+        setNewAccount(getAdditionalUserInfo(result)?.isNewUser ? result.user.uid : null)
         onUser(result.user)
       } else {
         const url = new URL(location.pathname, location.origin)
@@ -117,6 +120,7 @@ export function UploadEmail({ user, onUser, invite, onInvite, locked }: {
       const result = await signInWithPopup(auth, new GoogleAuthProvider())
       if (!result.user.emailVerified || !result.user.email) throw new Error('Unverified email')
       clearPending()
+      setNewAccount(getAdditionalUserInfo(result)?.isNewUser ? result.user.uid : null)
       onUser(result.user)
     } catch (reason) {
       if (!(reason instanceof FirebaseError && reason.code === 'auth/popup-closed-by-user')) setError(message(reason))
@@ -132,6 +136,7 @@ export function UploadEmail({ user, onUser, invite, onInvite, locked }: {
       if (!revoked.ok) throw new Error('Could not end video session')
       await signOut(auth)
       onUser(null)
+      setNewAccount(null)
       setEmail('')
       setStatus('')
       setError('')
@@ -144,6 +149,8 @@ export function UploadEmail({ user, onUser, invite, onInvite, locked }: {
     <section className="upload-auth-confirmed" aria-label="Verified email">
       <p role="status"><span className="upload-verified-mark" aria-hidden="true">✓</span> Email verified: <strong>{user.email}</strong></p>
       <div><Pill size="sm" variant="ghost" disabled={locked} onClick={() => void changeEmail()}>Sign out</Pill></div>
+      <AudiencePreferences key={user.uid + (newAccount === user.uid ? ':new' : '')}
+        user={user} initiallyOpen={newAccount === user.uid} />
       {error && <p className="upload-error" role="alert">{error}</p>}
     </section>
   )

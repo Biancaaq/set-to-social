@@ -3,7 +3,7 @@
 import json
 import sqlite3
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from datetime import time as wall_time
 from typing import Annotated, Literal
@@ -90,6 +90,61 @@ def rankings(rows, field, festival=False, placements=None):
     ]
 
 
+def track_rankings(rows, placements):
+    labels = {}
+    intervals = defaultdict(lambda: defaultdict(list))
+    for row in rows:
+        for match in json.loads(row["matches"] or "[]"):
+            title = match.get("title", "").strip()
+            artist = next(iter(match.get("artists", [])), "").strip()
+            if not title or not artist:
+                continue
+            key = (artist.casefold(), title.casefold())
+            labels.setdefault(key, {"artist": artist, "name": title})
+            clock, offset, rate = placements.get(row["id"], (row["id"], 0, 1))
+            intervals[key][clock].append(
+                (offset + match["start"] * rate, offset + match["end"] * rate)
+            )
+    ranks = [
+        {**labels[key], "value": round(sum(duration(v) for v in clocks.values()), 1)}
+        for key, clocks in intervals.items()
+    ]
+    return sorted(
+        (rank for rank in ranks if rank["value"] > 0),
+        key=lambda rank: (-rank["value"], rank["artist"].casefold(), rank["name"].casefold()),
+    )[:5]
+
+
+def favorite_counts(rows):
+    by_person = defaultdict(list)
+    for row in rows:
+        by_person[row["firebase_uid"]].append(row)
+    winners = [ranking[0]["name"].casefold() for clips in by_person.values()
+               if (ranking := rankings(clips, "artists"))]
+    return Counter(winners)
+
+
+def shared_favorite(snapshot, rows, personal):
+    if not snapshot or not personal or "_favorite_counts" not in snapshot:
+        return None
+    original = rankings(
+        [row for row in rows if row["uploaded_at"] < snapshot["cutoff"]
+         and row["completed_at"] is not None
+         and row["completed_at"] <= snapshot["_favorite_recognition_deadline"]],
+        "artists",
+    )
+    key = personal[0]["name"].casefold()
+    if not original or original[0]["name"].casefold() != key:
+        return None
+    others = snapshot["_favorite_counts"].get(key, 0) - 1
+    if others < 5:
+        return None
+    return {
+        "artist": personal[0]["name"],
+        "others": others,
+        "matched_contributors": snapshot["artists_contributors"],
+    }
+
 def pending(row):
     return row["status"] is None and (
         row["clip_status"] in ("uploaded", "compressing")
@@ -135,6 +190,11 @@ def publish(conn, now, grace, minimum_contributors, minimum_coverage):
                 snapshot[field] = (
                     rankings(rows, field, festival=True) if sufficient else []
                 )
+            counts = {name: n for name, n in favorite_counts(rows).items()
+                      if n >= max(6, minimum_contributors)}
+            if counts and snapshot["artists"]:
+                snapshot["_favorite_counts"] = counts
+                snapshot["_favorite_recognition_deadline"] = event["cutoff"] + grace
             conn.execute(
                 "UPDATE wrapped_events SET snapshot = ? WHERE event_id = ? AND cutoff = ? AND snapshot IS NULL",
                 (json.dumps(snapshot), event["event_id"], event["cutoff"]),
@@ -279,6 +339,8 @@ def recap(
     placements = clip_placements(request.app.state.db_path.parent, event["id"])
     response.headers["Cache-Control"] = "private, no-store"
     enabled = request.app.state.wrapped_recognition or event["cutoff"] is not None
+    snapshot = json.loads(event["snapshot"]) if rows and event["snapshot"] else None
+    artists = rankings(rows, "artists", placements=placements)
     return {
         "event": event["name"],
         "enabled": enabled,
@@ -287,9 +349,10 @@ def recap(
         "pending": sum(map(pending, rows)) if enabled else 0,
         "failed": sum(row["status"] == "failed" for row in rows),
         "matched": sum(bool(json.loads(row["matches"] or "[]")) for row in rows),
-        "artists": rankings(rows, "artists", placements=placements),
+        "artists": artists,
+        "tracks": track_rankings(rows, placements),
+        "shared_favorite": shared_favorite(snapshot, rows, artists),
         "genres": rankings(rows, "genres", placements=placements),
-        "festival": json.loads(event["snapshot"])
-        if rows and event["snapshot"]
-        else None,
+        "festival": {key: value for key, value in snapshot.items() if not key.startswith("_")}
+        if snapshot else None,
     }

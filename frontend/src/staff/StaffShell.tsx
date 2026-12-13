@@ -41,6 +41,7 @@ export function StaffShell({
     { to: '/staff/replay', label: 'Replay' },
     { to: '/staff/wrapped', label: 'Wrapped' },
     { to: '/staff/uploads', label: 'All uploads' },
+    { to: '/staff/analytics', label: 'Analytics' },
   ] : []
   const projectTools = []
   if (!localDev && access.kind === 'signed-in') {
