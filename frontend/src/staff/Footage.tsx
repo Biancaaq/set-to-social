@@ -64,25 +64,26 @@ export default function Footage() {
   )
 }
 
-/** Where uploading leads: a button as soon as there is something to choose or watch. */
+/** Choose stays available even while the worker is preparing drafts. */
 function Onward({ data }: { data: Dashboard }) {
   const counts = countClips(data.clips)
-  const to = data.drafts.length ? '/staff/review' : data.videos.length ? '/staff/video' : null
-  const status = to
-    ? data.drafts.length ? 'A draft is ready to review.' : 'Your rendered video is ready.'
-    : counts.processing ? 'Clips are processing. You can add more while you wait.'
-      : preparationText(data) ?? (counts.total ? data.blocked : null) ?? 'Add clips to start preparing a draft.'
+  const hasDraft = data.drafts.length > 0
+  const canWatch = !hasDraft && data.videos.length > 0
+  const to = canWatch ? '/staff/video' : '/staff/review'
+  const label = hasDraft ? 'Choose shots' : canWatch ? 'Watch the video' : 'Go to Choose'
+  const status = hasDraft ? 'A draft is ready to review.'
+    : canWatch ? 'Your rendered video is ready.'
+      : counts.processing ? 'Clips are processing. You can add more while you wait.'
+        : preparationText(data) ?? (counts.total ? data.blocked : null) ?? 'Add clips to start preparing a draft.'
   return (
     <section className="card footage-next" aria-label="Next step">
       <div>
         <h2>Next step</h2>
         <p className="muted" role="status">{status}</p>
       </div>
-      {to && (
-        <PillLink to={withEvent(to, data.event.hashtag)} variant="violet">
-          {data.drafts.length ? 'Choose shots' : 'Watch the video'}
-        </PillLink>
-      )}
+      <PillLink to={withEvent(to, data.event.hashtag)} variant="violet">
+        {label}
+      </PillLink>
     </section>
   )
 }
