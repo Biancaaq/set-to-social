@@ -28,7 +28,7 @@ const metric = (n: number | null) => n === null ? '—' : number.format(n)
 function Chart({ title, rows, measure, empty }: { title: string; rows: Rank[]; measure: string; empty: string }) {
   const max = Math.max(1, ...rows.map(row => row.value))
   return (
-    <section className="card audience-panel">
+    <section className="card staff-audience-panel">
       <h2>{title}</h2>
       <p className="muted">{measure}</p>
       {rows.length ? (
@@ -84,7 +84,7 @@ function Ranking({ title, rows, sort, empty }: {
   const value = (row: AnalyticsRank) => byTime ? row.seconds : row.clips
   const max = Math.max(1, ...rows.map(value))
   return (
-    <section className="card audience-panel audience-rank-panel" aria-label={title}>
+    <section className="card staff-audience-panel" aria-label={title}>
       <h2>{title}</h2>
       <p className="muted">{byTime ? 'Identified minutes of footage' : 'Distinct contributed clips'}</p>
       {rows.length ? <ol className="audience-rank">
@@ -130,7 +130,7 @@ function Board({ data, demo, selection, onChange, pending, failed }: {
           <Ranking title="Top matched tracks" rows={data.tracks} sort={selection.metric} empty={empty} />
         </>}
         <Chart title="Age bands" rows={data.age_bands} measure="Whole event · contributors who chose to share a range" empty={empty} />
-        <section className="card audience-panel audience-promo">
+        <section className="card staff-audience-panel audience-promo">
           <h2>Campaign audience</h2>
           <p className="muted">Whole-event estimate. This dashboard does not send emails or show recipient lists.</p>
           <dl>
