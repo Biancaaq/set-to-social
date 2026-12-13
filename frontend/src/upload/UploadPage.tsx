@@ -1,4 +1,4 @@
-import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ChangeEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { type UploadDetails, getPreview, getProgress } from './api'
 import { useEventInfo } from './useEventInfo'
 import { getDeviceId } from './device'
@@ -12,6 +12,7 @@ import { localDev } from '../localDev'
 import { UploadEmail } from './UploadEmail'
 import { UploadPrivacy } from './UploadPrivacy'
 import { clearUploadInvite, readUploadInvite } from './instagramInvite'
+import { rememberedCredit, saveCredit, uploadCreditKey, type Credit } from './staffUploadCredit'
 import './UploadPage.css'
 
 type Item = {
@@ -24,11 +25,13 @@ type Item = {
   message?: string
   clipId?: string
   token?: string
+  credit?: { key: string; value: Credit; scope: string }
 }
 
-export default function UploadPage({ hashtag, embedded = false, onClipSent }: {
+export default function UploadPage({ hashtag, embedded = false, staffAccount, onClipSent }: {
   hashtag: string
   embedded?: boolean
+  staffAccount?: string
   onClipSent?: () => void
 }) {
   const { event, loadError } = useEventInfo(hashtag)
@@ -40,7 +43,21 @@ export default function UploadPage({ hashtag, embedded = false, onClipSent }: {
   const [emailUser, setEmailUser] = useState<User | null>(null)
   const emailReady = localDev || Boolean(emailUser?.emailVerified && emailUser.email)
   const [consent, setConsent] = useState(false)
-  const [invite, setInvite] = useState(readUploadInvite)
+  const creditKey = uploadCreditKey(staffAccount, localDev ? 'local' : emailUser?.uid, hashtag)
+  const storedCredit = useMemo(() => rememberedCredit(creditKey), [creditKey])
+  const [savedCredit, setSavedCredit] = useState<{ key: string; value: Credit }>()
+  const credit = savedCredit?.key && savedCredit.key === creditKey ? savedCredit.value : storedCredit
+  const draftScope = JSON.stringify([creditKey, event?.consent.version, event?.consent.text])
+  const [staffDraft, setStaffDraft] = useState<{ scope: string; handle?: string; consent?: boolean }>()
+  const activeDraft = staffDraft?.scope === draftScope ? staffDraft : undefined
+  const enteredHandle = embedded ? activeDraft?.handle ?? credit?.handle ?? '' : handle
+  const batchConsent = embedded ? activeDraft?.consent === true : consent
+  const quickConfirm = Boolean(embedded && credit && activeDraft?.handle === undefined &&
+    credit.version === event?.consent.version && credit.text === event?.consent.text)
+  const setStaffField = (field: { handle?: string; consent?: boolean }) => {
+    setStaffDraft({ ...activeDraft, ...field, scope: draftScope })
+  }
+  const [invite, setInvite] = useState(() => embedded ? null : readUploadInvite())
   const [verified, setVerified] = useState(false)
   const [inviteError, setInviteError] = useState('')
   const [confirming, setConfirming] = useState(false)
@@ -106,6 +123,11 @@ export default function UploadPage({ hashtag, embedded = false, onClipSent }: {
         update(next.id, {
           state: 'done', sent: next.file.size, clipId: result.clip_id, token: result.token,
         })
+        if (next.credit) {
+          saveCredit(next.credit.key, next.credit.value)
+          setSavedCredit(next.credit)
+          setStaffDraft(current => current?.scope === next.credit?.scope ? undefined : current)
+        }
         clipSent.current?.()
       })
       .catch((e: unknown) =>
@@ -139,12 +161,12 @@ export default function UploadPage({ hashtag, embedded = false, onClipSent }: {
 
   const { limits } = event
 
-  const handleReady = /^@?[A-Za-z0-9._]{1,30}$/.test(handle.trim())
+  const handleReady = /^@?[A-Za-z0-9._]{1,30}$/.test(enteredHandle.trim())
   const waitingForInvite = Boolean(invite && !verified)
   const missing = [
     ...(waitingForInvite ? ['wait for your Instagram invite to load'] :
       handleReady ? [] : ['enter your Instagram username']),
-    ...(consent ? [] : ['accept the upload terms']),
+    ...(batchConsent || quickConfirm ? [] : ['accept the upload terms']),
     ...(emailReady ? [] : ['verify your email']),
   ]
   const selectedCount = items.filter(item => item.state === 'selected').length
@@ -158,10 +180,10 @@ export default function UploadPage({ hashtag, embedded = false, onClipSent }: {
   async function sendSelected() {
     if (!canSend || !detailsForm.current?.reportValidity() || !event) return
     const details: UploadDetails = {
-      handle: handle.trim(),
+      handle: enteredHandle.trim(),
       getIdToken: emailUser ? () => emailUser.getIdToken() : undefined,
       instagram_invite: verified ? invite ?? undefined : undefined,
-      consent,
+      consent: batchConsent || quickConfirm,
       consent_version: event.consent.version,
     }
     const selected = new Set(items.filter(item => item.state === 'selected').map(item => item.id))
@@ -190,9 +212,13 @@ export default function UploadPage({ hashtag, embedded = false, onClipSent }: {
         setConfirming(false)
       }
     }
+    const uploadCredit = creditKey ? { key: creditKey, scope: draftScope, value: {
+      handle: details.handle, version: event.consent.version, text: event.consent.text,
+    } } : undefined
+    if (embedded) setStaffField({ consent: false })
     setStayHere(false)
     setItems(list => list.map(item => selected.has(item.id) && item.state === 'selected'
-      ? { ...item, details, state: 'queued' } : item))
+      ? { ...item, details, credit: uploadCredit, state: 'queued' } : item))
   }
 
   const addFiles = async (files: File[]) => {
@@ -277,7 +303,7 @@ export default function UploadPage({ hashtag, embedded = false, onClipSent }: {
           )}
         </section>
 
-        {event.open && showDetails && !localDev && <section className="upload-stage">
+        {event.open && !localDev && <section className="upload-stage">
           {embedded ? <h3>Verify your email</h3> :
             <UploadStage number="02" title="Verify your email" description="Use Google or get a sign-in link. No password needed." />}
           <UploadEmail user={emailUser} onUser={setEmailUser} invite={invite}
@@ -290,7 +316,9 @@ export default function UploadPage({ hashtag, embedded = false, onClipSent }: {
           <label className="upload-field">
             <span>Instagram username {verified && <strong className="upload-verified-tag">Verified</strong>}</span>
             <input required autoCapitalize="none" autoComplete="off" spellCheck={false} pattern="@?[A-Za-z0-9._]{1,30}"
-              placeholder="@yourusername" value={handle} readOnly={verified} disabled={confirming} onChange={event => setHandle(event.target.value)} />
+              placeholder="@yourusername" value={enteredHandle} readOnly={verified || quickConfirm}
+              disabled={confirming || (embedded && uploading)}
+              onChange={event => embedded ? setStaffField({ handle: event.target.value }) : setHandle(event.target.value)} />
           </label>
           {verified && <button type="button" disabled={confirming} onClick={() => {
             setVerified(false)
@@ -300,11 +328,16 @@ export default function UploadPage({ hashtag, embedded = false, onClipSent }: {
           }}>Use a different username</button>}
           {invite && !verified && <p role="status">Verifying Instagram username…</p>}
           {inviteError && <p role="status">{inviteError}</p>}
+          {quickConfirm && !uploading && <Pill type="button" size="sm" variant="ghost"
+            onClick={() => setStaffField({ handle: enteredHandle, consent: false })}>Change username</Pill>}
           <UploadPrivacy />
-          <label className="upload-consent">
-            <input type="checkbox" required disabled={confirming} checked={consent} onChange={event => setConsent(event.target.checked)} />
+          {quickConfirm ? <p id="staff-upload-terms" className="upload-muted">
+            By selecting Confirm &amp; upload, you confirm for the clips in this batch: {event.consent.text}
+          </p> : <label className="upload-consent">
+            <input type="checkbox" required disabled={confirming || (embedded && uploading)} checked={batchConsent}
+              onChange={event => embedded ? setStaffField({ consent: event.target.checked }) : setConsent(event.target.checked)} />
             <span>{event.consent.text}</span>
-          </label>
+          </label>}
         </form>}
         {event.open && (!embedded || selectedCount > 0 || uploading || confirming) && <section className="upload-stage upload-submit">
           {selectedCount > 0 && missing.length > 0 && (
@@ -313,8 +346,8 @@ export default function UploadPage({ hashtag, embedded = false, onClipSent }: {
               <ul>{missing.map(step => <li key={step}>{step}</li>)}</ul>
             </div>
           )}
-          <Pill type="button" disabled={!canSend} onClick={() => void sendSelected()}>
-            {embedded && uploading ? 'Uploading…' : confirming ? 'Confirming invitation…' : selectedCount === 1 ? 'Upload 1 video' : selectedCount > 1 ? 'Upload ' + selectedCount + ' videos' : 'Upload videos'}
+          <Pill type="button" disabled={!canSend} aria-describedby={quickConfirm ? "staff-upload-terms" : undefined} onClick={() => void sendSelected()}>
+            {embedded && uploading ? 'Uploading…' : confirming ? 'Confirming invitation…' : quickConfirm && selectedCount > 0 ? `Confirm & upload ${selectedCount} ${selectedCount === 1 ? 'video' : 'videos'}` : selectedCount === 1 ? 'Upload 1 video' : selectedCount > 1 ? 'Upload ' + selectedCount + ' videos' : 'Upload videos'}
           </Pill>
         </section>}
 

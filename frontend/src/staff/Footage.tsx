@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { type Clip, type Dashboard, previewUrl } from '../admin/api'
 import { PillLink } from '../ui/Pill'
 import { SegmentedTabs } from '../ui/SegmentedTabs'
 import UploadPage from '../upload/UploadPage'
 import { countClips, formatLength, isProcessing, needsLook, preparationText, withEvent } from './pipeline'
 import { StaffGate } from './StaffGate'
+import { StaffAccessContext } from './staffAccessContext'
 import { StaffShell } from './StaffShell'
 import { usePipeline } from './usePipeline'
 
@@ -36,6 +37,8 @@ const EMPTY: Record<Filter, string> = {
 
 export default function Footage() {
   const pipeline = usePipeline()
+  const access = useContext(StaffAccessContext)
+  const staffAccount = access.kind === 'signed-in' ? access.session.email : undefined
   return (
     <StaffShell
       title="Upload"
@@ -46,7 +49,8 @@ export default function Footage() {
         {(data) => (
           <div className="footage-workspace">
             <div className="footage-upload">
-              <UploadPage key={data.event.hashtag} hashtag={data.event.hashtag} embedded onClipSent={pipeline.refresh} />
+              <UploadPage key={JSON.stringify([staffAccount, data.event.hashtag])} hashtag={data.event.hashtag}
+                embedded staffAccount={staffAccount} onClipSent={pipeline.refresh} />
               <a className="footage-fan-link" href={`/e/${encodeURIComponent(data.event.hashtag)}`}>Open the fan upload page</a>
             </div>
             <div className="footage-library">
