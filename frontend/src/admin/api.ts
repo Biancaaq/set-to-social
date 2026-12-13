@@ -96,10 +96,22 @@ export type Dashboard = {
 
 export type EventName = { name: string; hashtag: string }
 
+type WrappedScheduleStatus = {
+  cutoff: number | null; published: boolean; generating: boolean; recognition_enabled: boolean
+}
+
 export function getWrappedSchedule(hashtag: string, signal?: AbortSignal) {
-  return request<{ cutoff: number | null; published: boolean; recognition_enabled: boolean }>(
+  return request<WrappedScheduleStatus>(
     `/events/${encodeURIComponent(hashtag)}?view=wrapped`, { signal },
   )
+}
+
+export function generateWrappedNow(hashtag: string) {
+  return request<WrappedScheduleStatus>(`/events/${encodeURIComponent(hashtag)}?view=wrapped`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'generate_now' }),
+  })
 }
 
 export function setWrappedSchedule(hashtag: string, endsAt: string, timezone: string, cutoff: string) {

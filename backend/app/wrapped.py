@@ -6,7 +6,7 @@ import time
 from collections import defaultdict
 from datetime import datetime, timedelta
 from datetime import time as wall_time
-from typing import Annotated
+from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -147,6 +147,29 @@ class Schedule(BaseModel):
     cutoff: datetime | None = None
 
 
+class GenerateNow(BaseModel):
+    action: Literal["generate_now"]
+
+
+def generate_now(hashtag: str, conn: Db, request: Request):
+    if not request.app.state.wrapped_recognition:
+        raise HTTPException(503, "Configure ACRCloud before generating highlights.")
+    # Upload timestamps are stored in whole seconds and publication uses an
+    # exclusive cutoff. Include uploads that finished in the current second.
+    cutoff = int(time.time()) + 1
+    with conn:
+        conn.execute(
+            """
+            INSERT INTO wrapped_events (event_id, cutoff)
+            SELECT id, ? FROM events WHERE hashtag = ?
+            ON CONFLICT(event_id) DO UPDATE SET cutoff = MIN(cutoff, excluded.cutoff)
+            WHERE wrapped_events.snapshot IS NULL
+            """,
+            (cutoff, hashtag),
+        )
+    return schedule_status(hashtag, conn, request)
+
+
 @router.get(
     "/admin/events/{hashtag}/wrapped", dependencies=[Depends(require_internal_staff)]
 )
@@ -161,6 +184,9 @@ def schedule_status(hashtag: str, conn: Db, request: Request):
     return {
         "cutoff": row["cutoff"],
         "published": row["snapshot"] is not None,
+        "generating": row["snapshot"] is None
+        and row["cutoff"] is not None
+        and row["cutoff"] <= int(time.time()) + 1,
         "recognition_enabled": request.app.state.wrapped_recognition,
     }
 
@@ -238,6 +264,18 @@ def recap(
     rows = conn.execute(
         ELIGIBLE + " AND ct.firebase_uid = ?", (event["id"], identity.uid)
     ).fetchall()
+    upload_status = conn.execute(
+        """
+        SELECT COUNT(CASE WHEN c.status = 'uploading' THEN 1 END) AS incomplete,
+               COUNT(CASE WHEN c.status = 'failed' THEN 1 END) AS failed,
+               COUNT(CASE WHEN c.status NOT IN ('uploading', 'failed')
+                          AND (c.wrapped_consent = 0 OR c.uploaded_at IS NULL)
+                     THEN 1 END) AS older
+        FROM clips c JOIN contributors ct ON ct.id = c.contributor_id
+        WHERE ct.event_id = ? AND ct.firebase_uid = ? AND c.status != 'withdrawn'
+        """,
+        (event["id"], identity.uid),
+    ).fetchone()
     placements = clip_placements(request.app.state.db_path.parent, event["id"])
     response.headers["Cache-Control"] = "private, no-store"
     enabled = request.app.state.wrapped_recognition or event["cutoff"] is not None
@@ -245,6 +283,7 @@ def recap(
         "event": event["name"],
         "enabled": enabled,
         "clip_count": len(rows),
+        "upload_status": dict(upload_status),
         "pending": sum(map(pending, rows)) if enabled else 0,
         "failed": sum(row["status"] == "failed" for row in rows),
         "matched": sum(bool(json.loads(row["matches"] or "[]")) for row in rows),

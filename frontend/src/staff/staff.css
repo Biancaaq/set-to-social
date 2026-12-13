@@ -113,6 +113,13 @@
 .staff-wrapped-form input { width: 100%; min-width: 0; color-scheme: dark; }
 .staff-wrapped-cutoff { grid-column: 1 / -1; }
 .staff-wrapped-form > .pill { justify-self: start; grid-column: 1 / -1; }
+.staff-wrapped-generate {
+  display: grid;
+  justify-items: start;
+  gap: 0.6rem;
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+}
 
 @media (max-width: 760px) {
   .staff-wrapped-grid,
