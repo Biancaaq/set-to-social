@@ -9,7 +9,7 @@ import { canUsePipeline, StaffAccessContext } from './staffAccessContext'
 export default function StaffUploads() {
   const access = useContext(StaffAccessContext)
   return (
-    <StaffShell title="All uploads" intro="Review clips across all events, or jump back to an event’s upload and editing pipeline.">
+    <StaffShell title="All uploads">
       {access.kind === 'loading' && <p className="gate-wait" role="status">Checking your staff account.</p>}
       {(access.kind === 'signed-out' || access.kind === 'error') && (
         <section className="card gate">

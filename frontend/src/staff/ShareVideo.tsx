@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { type Editor, exportUrl, type Platform, postVideo, type Video } from '../admin/api'
 import { DaVinciLogo, InstagramLogo, PremiereLogo, TikTokLogo } from '../ui/BrandLogos'
 import { Pill } from '../ui/Pill'
+import { useDismiss } from './useDismiss'
 
 const PLATFORMS = [
   {
@@ -34,10 +35,13 @@ export function ShareVideo({
   video,
   connected,
   onPosted,
+  children,
 }: {
   video: Video
   connected: Record<Platform, boolean>
   onPosted: () => void
+  /** The other actions, shown in the same row. */
+  children?: React.ReactNode
 }) {
   const [asking, setAsking] = useState<Platform | null>(null)
   const [sending, setSending] = useState<Platform | null>(null)
@@ -66,7 +70,7 @@ export function ShareVideo({
           return (
             <Pill
               key={id}
-              variant="ghost"
+              variant={connected[id] ? 'primary' : 'ghost'}
               disabled={!connected[id] || status === 'posting' || status === 'done'}
               title={connected[id] ? undefined : `${name} isn't connected on this server.`}
               onClick={() => setAsking(id)}
@@ -76,6 +80,7 @@ export function ShareVideo({
             </Pill>
           )
         })}
+        {children}
         {video.can_reopen && <ExportMenu id={video.id} />}
       </div>
 
@@ -130,21 +135,8 @@ function ExportMenu({ id }: { id: number }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    if (!open) return
-    const outside = (e: PointerEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false)
-    }
-    const escape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('pointerdown', outside)
-    document.addEventListener('keydown', escape)
-    return () => {
-      document.removeEventListener('pointerdown', outside)
-      document.removeEventListener('keydown', escape)
-    }
-  }, [open])
+  const close = useCallback(() => setOpen(false), [])
+  useDismiss(open, close, box)
 
   return (
     <div className="video-export" ref={box}>

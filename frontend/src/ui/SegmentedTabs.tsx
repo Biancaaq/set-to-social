@@ -12,7 +12,7 @@ export function SegmentedTabs<T extends string>({
   label,
   idPrefix,
 }: {
-  tabs: { id: T; label: string }[]
+  tabs: { id: T; label: string; title?: string }[]
   value: T
   onChange: (id: T) => void
   label: string
@@ -54,6 +54,7 @@ export function SegmentedTabs<T extends string>({
           aria-selected={tab.id === value}
           tabIndex={tab.id === value ? 0 : -1}
           data-id={tab.id}
+          title={tab.title}
           className="seg-tab"
           onClick={() => onChange(tab.id)}
         >

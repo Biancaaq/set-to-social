@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { getEvents, type EventName } from '../admin/api'
 import { localDev } from '../localDev'
 import { canUsePipeline, canViewSubmissions, StaffAccessContext } from './staffAccessContext'
@@ -7,6 +7,7 @@ import type { Pipeline } from './usePipeline'
 import { usePath } from '../ui/navigation'
 import { Link } from '../ui/router'
 import { StepStrip } from './StepStrip'
+import { useDismiss } from './useDismiss'
 import './staff.css'
 
 const TABS = [
@@ -21,85 +22,111 @@ const TABS = [
 /** The heading, sub-navigation and, on the pipeline screens, the step strip shared by the staff screens. */
 export function StaffShell({
   title,
-  intro,
   scope = 'event',
-  actions,
   pipeline,
   step,
   children,
 }: {
   title: string
-  intro: string
   scope?: 'event' | 'project'
-  actions?: ReactNode
-  /** The event's dashboard, for its name and the step strip. */
+  /** The event's dashboard, for its name and the steps. */
   pipeline?: Pipeline
-  /** The pipeline step this screen is, which shows the step strip. */
+  /** The screen's place in the pipeline. The steps name it, so its title is only read out. */
   step?: StepId
   children: ReactNode
 }) {
   const access = useContext(StaffAccessContext)
-  const tabs = [...TABS]
-  if (canUsePipeline(access)) tabs.push({ to: '/staff/wrapped', label: 'Wrapped' })
-  if (!localDev && access.kind === 'signed-in') tabs.push({ to: '/staff/overview', label: 'Live overview' })
-  if (!localDev && canViewSubmissions(access)) tabs.push({ to: '/staff/submissions', label: 'Submissions' })
-  if (!localDev && access.kind === 'signed-in' && access.session.can_manage_access) {
-    tabs.push({ to: '/staff/access', label: 'Access' })
-  }
   const path = usePath().replace(/\/$/, '')
   const hashtag = pipeline?.hashtag ?? eventFromUrl()
-  const name = pipeline?.data?.event.name
+  const name = scope === 'project' ? 'Project' : (pipeline?.data?.event.name ?? 'Staff')
+  // The bar already says it: the step's name, or the event's.
+  const named = (step !== undefined && step !== 'sync') || title === name
+  const eventLink = (
+    <Link to={withEvent('/staff', hashtag)} className="staff-event" title={hashtag ? `#${hashtag}` : undefined}>
+      {name}
+    </Link>
+  )
   return (
     <main className="page staff">
-      <div className="wrap staff-head">
-        <div className="staff-head-copy">
-          <p className="eyebrow">
-            {scope === 'project' ? 'Staff · Project access' : ['Staff', name, hashtag && `#${hashtag}`].filter(Boolean).join(' · ')}
-          </p>
-          <h1 className="display display-xl">{title}</h1>
-          <p className="lede">{intro}</p>
-        </div>
-        {(actions || (pipeline && canUsePipeline(access))) && (
-          <div className="staff-head-actions">
-            {pipeline && canUsePipeline(access) && <EventPicker hashtag={hashtag} path={path} />}
-            {actions}
-          </div>
+      <header className="wrap staff-bar">
+        {pipeline && canUsePipeline(access) ? (
+          <EventPicker hashtag={hashtag} path={path} single={eventLink} />
+        ) : (
+          eventLink
         )}
+        {pipeline?.data && <StepStrip data={pipeline.data} current={step} />}
+        <MoreMenu hashtag={hashtag} path={path} />
+      </header>
+      <div className="wrap staff-body">
+        <h1 className={named ? 'sr-only' : 'display display-m staff-title'}>{title}</h1>
+        {children}
       </div>
-      <nav className="wrap staff-tabs" aria-label="Staff screens">
-        {tabs.map((tab) => (
-          <Link
-            key={tab.to}
-            to={withEvent(tab.to, hashtag)}
-            className="staff-tab"
-            aria-current={path === tab.to ? 'page' : undefined}
-          >
-            {tab.label}
-          </Link>
-        ))}
-        {canViewSubmissions(access) && <Link to="/staff/uploads" className="staff-tab"
-          aria-current={path === '/staff/uploads' ? 'page' : undefined}>All uploads</Link>}
-      </nav>
-      {pipeline?.data && step && <StepStrip data={pipeline.data} current={step} />}
-      <div className="wrap staff-body">{children}</div>
     </main>
   )
 }
 
-function EventPicker({ hashtag, path }: { hashtag: string; path: string }) {
+/** A choice of event once there is more than one, and until then the event's name. */
+function EventPicker({ hashtag, path, single }: { hashtag: string; path: string; single: ReactNode }) {
   const [events, setEvents] = useState<EventName[]>([])
   useEffect(() => {
     const controller = new AbortController()
-    void getEvents(controller.signal).then(result => {
+    void getEvents(controller.signal).then((result) => {
       if (!controller.signal.aborted) setEvents(result)
     }).catch(() => { /* Keep the current event if the list is unavailable. */ })
     return () => controller.abort()
   }, [])
-  if (events.length < 2) return null
-  return <select aria-label="Staff event" value={hashtag} onChange={event => {
-    window.location.assign(withEvent(path, event.target.value))
-  }}>
-    {!events.some(event => event.hashtag === hashtag) && <option value={hashtag} disabled>Choose an event</option>}
-    {events.map(event => <option key={event.hashtag} value={event.hashtag}>{event.name}</option>)}
-  </select>
+  if (events.length < 2) return single
+  return (
+    <select
+      className="staff-event-picker"
+      aria-label="Staff event"
+      value={hashtag}
+      onChange={(event) => window.location.assign(withEvent(path, event.target.value))}
+    >
+      {!events.some((event) => event.hashtag === hashtag) && <option value={hashtag} disabled>Choose an event</option>}
+      {events.map((event) => <option key={event.hashtag} value={event.hashtag}>{event.name}</option>)}
+    </select>
+  )
+}
+
+function MoreMenu({ hashtag, path }: { hashtag: string; path: string }) {
+  const access = useContext(StaffAccessContext)
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const close = useCallback(() => setOpen(false), [])
+  useDismiss(open, close, box)
+
+  const screens = [
+    { to: '/staff', label: 'Home' },
+    { to: '/staff/sync', label: 'Sync timeline' },
+  ]
+  if (canUsePipeline(access)) screens.push({ to: '/staff/wrapped', label: 'Wrapped' })
+  if (canViewSubmissions(access)) screens.push({ to: '/staff/uploads', label: 'All uploads' })
+  if (!localDev && access.kind === 'signed-in') screens.push({ to: '/staff/overview', label: 'Live overview' })
+  if (!localDev && canViewSubmissions(access)) screens.push({ to: '/staff/submissions', label: 'Submissions' })
+  if (!localDev && access.kind === 'signed-in' && access.session.can_manage_access) {
+    screens.push({ to: '/staff/access', label: 'Access' })
+  }
+
+  return (
+    <div className="staff-menu" ref={box}>
+      <button type="button" className="staff-menu-button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        More <span aria-hidden>▾</span>
+      </button>
+      {open && (
+        <nav className="staff-menu-list" aria-label="More staff screens">
+          {screens.map((screen) => (
+            <Link
+              key={screen.to}
+              to={withEvent(screen.to, hashtag)}
+              aria-current={path === screen.to ? 'page' : undefined}
+              onClick={close}
+            >
+              {screen.label}
+            </Link>
+          ))}
+        </nav>
+      )}
+    </div>
+  )
 }

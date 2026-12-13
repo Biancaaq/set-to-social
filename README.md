@@ -80,7 +80,7 @@ clips that filmed the same moment. The only things to do are choosing segments a
 1. Once no clip is still arriving, the worker syncs the clips and prepares up to 3 **drafts**, each
    from a different moment, with up to 3 cameras for each slot (a stretch between two cuts) and a
    suggested pick.
-2. On **Select & Sync**, change a draft's picks, or don't, and press **Render**.
+2. On **Choose**, change a draft's picks, or don't, and press **Render**.
 3. **Video** shows the renders in progress and every finished video.
 
 On the local app each clip counts as its own camera, so one person can try it all. In production a

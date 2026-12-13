@@ -2,6 +2,8 @@ import { useContext, useState } from 'react'
 import { cancelReview, type Clip, type Dashboard, reopenVideo, retrySelection, type Video, videoUrl } from '../admin/api'
 import { navigate } from '../ui/navigation'
 import { Pill, PillLink } from '../ui/Pill'
+import { PhonePreview } from './PhonePreview'
+import { SegmentedTabs } from '../ui/SegmentedTabs'
 import { activeJobs, failedJobs, formatLength, withEvent } from './pipeline'
 import { StaffGate } from './StaffGate'
 import { StaffShell } from './StaffShell'
@@ -18,7 +20,6 @@ export default function VideoPage() {
   return (
     <StaffShell
       title="Video"
-      intro="The finished videos, their captions, and the clips they were made from."
       pipeline={pipeline}
       step="video"
     >
@@ -36,7 +37,10 @@ function openDraft(id: number) {
 function VideoBody({ data, canEdit, pipeline }: { data: Dashboard; canEdit: boolean; pipeline: Pipeline }) {
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState('')
+  const [picked, setPicked] = useState<number>()
   const { videos } = data
+  // The newest one, unless another was picked.
+  const video = videos.find((v) => v.id === picked) ?? videos.at(0)
   const making = activeJobs(data)
   const failed = failedJobs(data)
 
@@ -86,23 +90,48 @@ function VideoBody({ data, canEdit, pipeline }: { data: Dashboard; canEdit: bool
         </section>
       ))}
 
-      {videos.map((video, i) => (
-        <VideoCard
+      {videos.length > 1 && (
+        <div className="video-picker">
+          <SegmentedTabs
+            tabs={videos.map((other, i) => ({ id: String(other.id), label: `Video ${videos.length - i}` }))}
+            value={String(video?.id)}
+            onChange={(id) => setPicked(Number(id))}
+            label="Videos"
+            idPrefix="video"
+          />
+        </div>
+      )}
+
+      {video && (
+        <div id="video-panel">
+        <VideoStage
           key={video.id}
           video={video}
-          title={videos.length > 1 ? `Video ${videos.length - i}` : 'Your video'}
+          account={data.event.hashtag}
           clips={data.clips}
           onReopen={canEdit && video.can_reopen ? () => ask(reopenVideo(video.id).then(({ id }) => openDraft(id))) : undefined}
           asking={asking}
-          share={canEdit ? <ShareVideo video={video} connected={data.posting} onPosted={pipeline.refresh} /> : null}
+          // The drafts left to choose from, or else more footage, which brings new ones.
+          another={canEdit ? withEvent(data.drafts.length ? '/staff/review' : '/staff/footage') : undefined}
+          canPost={canEdit && (data.posting.tiktok || data.posting.instagram)}
+          share={(actions) =>
+            canEdit ? (
+              <ShareVideo video={video} connected={data.posting} onPosted={pipeline.refresh}>
+                {actions}
+              </ShareVideo>
+            ) : (
+              <div className="select-row">{actions}</div>
+            )
+          }
         />
-      ))}
+        </div>
+      )}
 
       {videos.length === 0 && making.length === 0 && failed.length === 0 && (
         <section className="card step-note">
           <p>There's no video yet. Render a draft to make one.</p>
           <PillLink to={withEvent('/staff/review')} variant="violet" size="sm">
-            Go to Select
+            Choose shots
           </PillLink>
         </section>
       )}
@@ -110,20 +139,26 @@ function VideoBody({ data, canEdit, pipeline }: { data: Dashboard; canEdit: bool
   )
 }
 
-function VideoCard({
+function VideoStage({
   video,
-  title,
+  account,
   clips,
   onReopen,
   asking,
+  another,
+  canPost,
   share,
 }: {
   video: Video
-  title: string
+  account: string
   clips: Clip[]
   onReopen?: () => void
   asking: boolean
-  share: React.ReactNode
+  /** Where the next video is started, for those who may. */
+  another?: string
+  canPost: boolean
+  /** The row of actions, with posting and export added for those who may. */
+  share: (actions: React.ReactNode) => React.ReactNode
 }) {
   const [copied, setCopied] = useState<'idle' | 'done' | 'failed'>('idle')
   const src = videoUrl(video.id)
@@ -138,52 +173,50 @@ function VideoCard({
   }
 
   return (
-    <section className="card video-card" aria-label={title}>
-      <video className="video-player" src={src} controls playsInline preload="metadata" />
-      <div className="video-info">
-        <h2 className="display display-m">{title}</h2>
-        <dl className="video-facts">
-          <dt>Length</dt>
-          <dd>{formatLength(video.seconds)}</dd>
-          <dt>Mood</dt>
-          <dd className="video-mood">{video.mood}</dd>
-          <dt>Made</dt>
-          <dd>{new Date(video.created_at).toLocaleString()}</dd>
-          {!video.synced && (
-            <>
-              <dt>Sync</dt>
-              <dd>Made without a sync</dd>
-            </>
-          )}
-        </dl>
-
-        <div className="video-caption">
-          <h3>Caption</h3>
-          <p>{video.caption}</p>
-          <div className="select-row">
-            <Pill size="sm" variant="ghost" onClick={() => void copyCaption()}>
-              {copied === 'done' ? 'Copied' : 'Copy caption'}
-            </Pill>
-            <span className="muted" role="status">
-              {copied === 'done' && 'Caption copied.'}
-              {copied === 'failed' && "Couldn't copy. Select the text and copy it by hand."}
-            </span>
-          </div>
+    <section className="video-stage" aria-label="The video">
+      <PhonePreview src={src} account={account} caption={video.caption} />
+      <div className="video-side">
+        <div>
+          <h2 className="display display-m">Ready to post</h2>
+          <p className="muted">
+            {formatLength(video.seconds)} · <span className="video-mood">{video.mood}</span> ·{' '}
+            {new Date(video.created_at).toLocaleString()}
+            {!video.synced && ' · made without a sync'}
+          </p>
         </div>
+
+        {share(
+          <>
+            <a className={`pill ${canPost ? 'pill-ghost' : 'pill-primary'}`} href={`${src}?download=true`} download>
+              Download
+            </a>
+            <Pill variant="ghost" onClick={() => void copyCaption()}>
+              {copied === 'done' ? 'Caption copied' : 'Copy caption'}
+            </Pill>
+          </>,
+        )}
+        <p className="sr-only" role="status">
+          {copied === 'done' && 'Caption copied.'}
+        </p>
+        {copied === 'failed' && (
+          <p className="select-error" role="alert">
+            Couldn't copy. Select this text and copy it by hand: {video.caption}
+          </p>
+        )}
 
         <UsedClips video={video} clips={clips} />
-
-        <div className="select-row">
-          <a className="pill pill-primary" href={`${src}?download=true`} download>
-            Download MP4
-          </a>
-          {onReopen && (
-            <Pill variant="ghost" disabled={asking} onClick={onReopen}>
-              Change the picks
-            </Pill>
-          )}
-        </div>
-        {share}
+        {another && (
+          <div className="select-row">
+            <PillLink to={another} variant="violet">
+              New video
+            </PillLink>
+            {onReopen && (
+              <button type="button" className="text-button" disabled={asking} onClick={onReopen}>
+                Change the picks
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </section>
   )

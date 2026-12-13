@@ -11,7 +11,7 @@ const describe = (error: unknown) => error instanceof Error ? error.message : 'C
 export default function AccessPage() {
   const auth = useContext(StaffAccessContext)
   return (
-    <StaffShell title="Project access" intro="See who has access and choose what they can do." scope="project">
+    <StaffShell title="Project access" scope="project">
       {auth.kind === 'loading' && <p role="status">Checking your Google account…</p>}
       {auth.kind === 'error' && <section className="card access-card"><p role="alert">{auth.message}</p><GoogleSignIn /></section>}
       {auth.kind === 'signed-out' && <section className="card access-card"><GoogleSignIn /></section>}

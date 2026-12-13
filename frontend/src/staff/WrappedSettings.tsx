@@ -10,7 +10,6 @@ export default function WrappedSettings() {
   return (
     <StaffShell
       title="Festival Wrapped"
-      intro="Fans get a personal music recap as their videos are recognized. Set the cutoff for the festival-wide highlights."
       pipeline={pipeline}
     >
       <StaffGate pipeline={pipeline}>
