@@ -30,7 +30,7 @@ const matches = (clip: Clip, filter: Filter) =>
   filter === 'all' || (filter === 'attention' ? needsLook(clip) : isProcessing(clip))
 
 const EMPTY: Record<Filter, string> = {
-  all: 'No clips yet. Add footage here or share the fan upload page.',
+  all: 'No clips yet. Add some above, or share the fan page.',
   attention: 'Nothing needs a look.',
   processing: 'Nothing is being processed.',
 }
@@ -47,49 +47,40 @@ export default function Footage() {
     >
       <StaffGate pipeline={pipeline}>
         {(data) => (
-          <div className="footage-workspace">
+          <>
+            <Onward data={data} />
             <div className="footage-upload">
               <UploadPage key={JSON.stringify([staffAccount, data.event.hashtag])} hashtag={data.event.hashtag}
                 embedded staffAccount={staffAccount} onClipSent={pipeline.refresh} />
-              <a className="footage-fan-link" href={`/e/${encodeURIComponent(data.event.hashtag)}`}>Open the fan upload page</a>
+              <p className="muted">
+                Fans upload at <a href={`/e/${encodeURIComponent(data.event.hashtag)}`}>/e/{data.event.hashtag}</a>.
+              </p>
             </div>
-            <div className="footage-library">
-              <Onward data={data} />
-              <ClipList key={data.event.hashtag} clips={data.clips} />
-            </div>
-          </div>
+            <ClipList key={data.event.hashtag} clips={data.clips} />
+          </>
         )}
       </StaffGate>
     </StaffShell>
   )
 }
 
-/** Choose stays available even while the worker is preparing drafts. */
+/** Where uploading leads: a button as soon as there is something to choose or watch. */
 function Onward({ data }: { data: Dashboard }) {
-  const counts = countClips(data.clips)
-  const hasDraft = data.drafts.length > 0
-  const canWatch = !hasDraft && data.videos.length > 0
-  const to = canWatch ? '/staff/video' : '/staff/review'
-  const label = hasDraft ? 'Choose shots' : canWatch ? 'Watch the video' : 'Go to Choose'
-  const working = !hasDraft && !canWatch && data.worker.running && (counts.processing > 0 ||
-    data.sync.state === 'running' || data.preparation.state === 'running')
-  const status = hasDraft ? 'A draft is ready to review.'
-    : canWatch ? 'Your rendered video is ready.'
-      : counts.processing ? 'Clips are processing. You can add more while you wait.'
-        : preparationText(data) ?? (counts.total ? data.blocked : null) ?? 'Add clips to start preparing a draft.'
+  const to = data.drafts.length ? '/staff/review' : data.videos.length ? '/staff/video' : null
+  const status = preparationText(data) ?? (data.clips.length ? data.blocked : null)
+  if (!to && !status) return null
   return (
-    <section className="card footage-next" aria-label="Next step">
-      <div>
-        <h2>Next step</h2>
-        <p className="muted footage-next-status" role="status">
-          {working && <span className="upload-state-spinner" aria-hidden="true" />}
-          <span>{status}</span>
+    <div className="staff-onward">
+      {to ? (
+        <PillLink to={withEvent(to)} variant="violet" size="lg">
+          {data.drafts.length ? 'Choose shots →' : 'Watch the video →'}
+        </PillLink>
+      ) : (
+        <p className="card" role="status">
+          {status}
         </p>
-      </div>
-      <PillLink to={withEvent(to, data.event.hashtag)} variant="violet">
-        {label}
-      </PillLink>
-    </section>
+      )}
+    </div>
   )
 }
 
@@ -103,7 +94,7 @@ function ClipList({ clips }: { clips: Clip[] }) {
   return (
     <section aria-labelledby="clips-title" className="footage-clips">
       <h2 id="clips-title" className="display display-m">
-        Event footage <span className="muted">({counts.total})</span>
+        Clips <span className="muted">({counts.total})</span>
       </h2>
       {filtering && <SegmentedTabs tabs={FILTERS} value={filter} onChange={setFilter} label="Filter clips" idPrefix="footage" />}
       <div id="footage-panel" role={filtering ? 'tabpanel' : undefined} aria-labelledby={filtering ? `footage-tab-${filter}` : undefined}>
@@ -144,7 +135,7 @@ function ClipCard({ clip }: { clip: Clip }) {
           {clip.duration_s !== null && ` · ${formatLength(clip.duration_s)}`}
         </span>
         <span className="footage-chips">
-          <span className={`chip ${status.chip || 'chip-muted'}`}>{status.label}</span>
+          {status.label !== 'Ready' && <span className={`chip ${status.chip}`}>{status.label}</span>}
           {clip.used_seconds !== null && (
             <span className="chip chip-violet">In the latest video: {clip.used_seconds.toFixed(1)} s</span>
           )}
