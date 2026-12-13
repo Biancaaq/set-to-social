@@ -1,7 +1,7 @@
 # /// script
 # dependencies = ["reportlab", "pypdf", "fonttools", "brotli", "playwright", "pillow"]
 # ///
-"""Run uv run presentation/handout.py [https://host/path/] with Chrome installed."""
+"""Run uv run presentation/handout.py [https://host/path] with Chrome installed."""
 
 import os
 
@@ -11,7 +11,11 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 os.chdir(Path(__file__).resolve().parents[1])
-target = sys.argv[1] if len(sys.argv) > 1 else "../presentation/index.html"
+target = (
+    sys.argv[1]
+    if len(sys.argv) > 1
+    else "https://set-to-social.thrivesolution.ro/presentation"
+)
 if len(sys.argv) > 1 and (
     urlsplit(target).scheme != "https" or not urlsplit(target).hostname
 ):
@@ -182,8 +186,9 @@ def preview():
     )
     txt(280, top + 113, "Open the presentation", "B", 12, violet)
     rect(280, top + 116, 123, 0.7, violet)
-    c.linkURL(target, (50, 842 - top - 122, 545, 842 - top), thickness=0)
-    y = top + 150
+    txt(280, top + 133, target.removeprefix("https://"), "R", 10, muted)
+    c.linkURL(target, (50, 842 - top - 138, 545, 842 - top), thickness=0)
+    y = top + 158
 
 
 begin(
@@ -473,11 +478,14 @@ begin(
     "Ready to deploy",
     "SetToSocial is live, and you are invited. Choose “Upload your clips” and try two recordings of the same chorus from different parts of the audience.",
 )
+demo = "https://youtu.be/CMoIJv2x-Ro"
 note(
     "Watch the demo",
-    "Open the presentation from page 1. On slide 8, select “Choose demo video” to play a local file in the browser for that session. Press Page Down to continue.",
+    "Open it on YouTube here or from slide 8 of the presentation.",
 )
-y += 4
+txt(50, y - 2, demo, "B", 13, violet)
+c.linkURL(demo, (50, 842 - y - 3, 340, 842 - y + 15), thickness=0)
+y += 20
 site = "https://set-to-social.thrivesolution.ro/"
 txt(50, y, site, "B", 13, violet)
 c.linkURL(site, (50, 842-y-5, 340, 842-y+16), thickness=0)
