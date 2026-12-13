@@ -486,3 +486,19 @@
 
 .upload-sent-list summary { cursor: pointer; overflow-wrap: anywhere; }
 .upload-sent-clip { margin-top: .65rem; }
+
+.video-account-intro h2,
+.video-wrapped-panel h2,
+.video-library-heading {
+  margin: 0 0 .35rem;
+  font-size: 1.15rem;
+}
+.video-wrapped-panel {
+  display: grid;
+  gap: .75rem;
+  padding: clamp(.85rem, 3vw, 1.25rem);
+  border: 1px solid var(--line);
+  border-radius: .9rem;
+  background: var(--surface-2);
+}
+.video-wrapped-panel .pill { max-width: 100%; white-space: normal; text-align: center; }

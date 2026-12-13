@@ -99,9 +99,9 @@ export default function UploadPage({ hashtag, embedded = false, staffAccount, on
   const wrappedUrl = event?.wrapped_enabled ? `/w/${encodeURIComponent(event.hashtag)}` : null
   useEffect(() => {
     if (!openingLibrary) return
-    const timer = window.setTimeout(() => navigate(wrappedUrl ?? '/my-videos'), 5000)
+    const timer = window.setTimeout(() => navigate('/my-videos'), 5000)
     return () => window.clearTimeout(timer)
-  }, [openingLibrary, wrappedUrl])
+  }, [openingLibrary])
 
   const update = (id: number, change: Partial<Item>) =>
     setItems((list) => list.map((item) => (item.id === id ? { ...item, ...change } : item)))
@@ -278,12 +278,12 @@ export default function UploadPage({ hashtag, embedded = false, staffAccount, on
           <div role="status">
             <h2>{sentCount === 1 ? '1 clip uploaded' : `${sentCount} clips uploaded`}</h2>
             <p>{embedded ? 'Track processing and play previews in the event footage list.'
-              : openingLibrary ? `Opening ${wrappedUrl ? 'your Wrapped' : 'My videos'} in five seconds.`
+              : openingLibrary ? 'Opening My videos in five seconds.'
                 : 'Your clips were received. You do not need to upload them again.'}</p>
           </div>
           {canOpenLibrary && <div className="upload-email-actions">
-            <PillLink to="/my-videos" size="sm">View my videos</PillLink>
-            {wrappedUrl && <PillLink to={wrappedUrl} size="sm">Open my Wrapped</PillLink>}
+            <PillLink to="/my-videos" size="sm">Go to My videos</PillLink>
+            {wrappedUrl && <PillLink to={wrappedUrl} size="sm" variant="ghost">Open my Wrapped</PillLink>}
             {openingLibrary && <Pill type="button" variant="ghost" size="sm" onClick={() => setStayHere(true)}>Stay here</Pill>}
           </div>}
           {!embedded && localDev && <div>
