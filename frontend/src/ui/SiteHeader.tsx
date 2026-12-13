@@ -1,3 +1,4 @@
+import { uploadPath } from '../eventLink'
 import { localDev } from '../localDev'
 import { useEffect, useRef, useState } from 'react'
 import { PillLink } from './Pill'
@@ -19,8 +20,9 @@ const MENUS: Menu[] = [
       {
         heading: 'For fans',
         items: [
-          { to: '/e/FestivalMainStage', title: 'Upload clips', text: 'Verify your email and send your clips. No app needed.', icon: '↑' },
+          { to: uploadPath, title: 'Upload clips', text: 'Verify your email and send your clips. No app needed.', icon: '↑' },
           ...(!localDev ? [{ to: '/my-videos', title: 'My videos & Wrapped', text: 'Find your uploads and festival recap.', icon: '▶' }] : []),
+          { to: '/events', title: 'Concert replay', text: 'Relive the night. Jump to any song, switch phones.', icon: '▶' },
           { to: '/w/festival', title: 'Sample Wrapped', text: 'See an example festival recap.', icon: '★' },
         ],
       },
@@ -169,7 +171,7 @@ export function SiteHeader() {
         </nav>
 
         <div className="site-actions">
-          <PillLink to="/e/FestivalMainStage" variant="ghost" className="site-hide-s">
+          <PillLink to={uploadPath} variant="ghost" className="site-hide-s">
             Upload clips
           </PillLink>
           <PillLink to="/staff">{localDev ? 'Local staff' : 'Staff login'}</PillLink>

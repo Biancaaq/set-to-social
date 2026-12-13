@@ -10,7 +10,16 @@ import { StepStrip } from './StepStrip'
 import { useDismiss } from './useDismiss'
 import './staff.css'
 
-/** The bar shared by the staff screens: the event, the three steps and everything else under "More". */
+const TABS = [
+  { to: '/staff', label: 'Event' },
+  { to: '/staff/footage', label: 'Upload' },
+  { to: '/staff/review', label: 'Select & Sync' },
+  { to: '/staff/video', label: 'Video' },
+  { to: '/staff/sync', label: 'Sync timeline' },
+  { to: '/staff/replay', label: 'Replay' },
+]
+
+/** The heading, sub-navigation and, on the pipeline screens, the step strip shared by the staff screens. */
 export function StaffShell({
   title,
   scope = 'event',
