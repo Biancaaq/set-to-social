@@ -38,9 +38,7 @@ non-production account before offering real promotions; this PR sends none.
 
 ### Music breakdowns
 
-Staff can filter the music rankings by a detected genre and sort by
-unique contributors, distinct contributed clips, or recorded minutes.
-The same three measures are shown for genres, artists, and tracks.
+Staff can filter music rankings by genre. A single dropdown switches the bars for genres, artists, and tracks between distinct contributed clips and identified minutes of footage.
 Durations are limited to recognized spans inside each clip; overlapping
 spans in one grouping are counted once per clip. Different clips can
 include the same moment, and a clip can count in several genres or artist

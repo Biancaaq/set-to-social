@@ -27,11 +27,3 @@
 .audience-filters { display: flex; flex-wrap: wrap; gap: .75rem; padding: 1rem; }
 .audience-filters label { flex: 1 1 12rem; min-width: 0; display: grid; gap: .35rem; font-weight: 650; }
 .audience-filters select { width: 100%; }
-.audience-table { width: 100%; margin-top: .8rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.audience-table th, .audience-table td { padding: .55rem .24rem; border-bottom: 1px solid var(--line); text-align: right; }
-.audience-table th:first-child { text-align: left; overflow-wrap: anywhere; min-width: 0; }
-.audience-table tbody th { width: 55%; }
-.audience-table th[aria-sort] { color: var(--text); text-decoration: underline; text-underline-offset: .2em; }
-.audience-table small { display: block; color: var(--text-2); font-weight: 400; }
-.audience-table .audience-track { display: block; margin-top: .35rem; }
-@media (max-width: 480px) { .audience-table { font-size: .82rem; } }

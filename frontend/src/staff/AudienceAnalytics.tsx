@@ -49,7 +49,7 @@ function Chart({ title, rows, measure, empty }: { title: string; rows: Rank[]; m
 const minute = new Intl.NumberFormat('en', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const minutes = (seconds: number) => seconds > 0 && seconds < 3 ? '<0.1' : minute.format(seconds / 60)
 type Selection = { genre: string; metric: AnalyticsMetric }
-const INITIAL: Selection = { genre: '', metric: 'contributors' }
+const INITIAL: Selection = { genre: '', metric: 'clips' }
 
 function Filters({ value, options, onChange }: {
   value: Selection
@@ -64,13 +64,12 @@ function Filters({ value, options, onChange }: {
           {options.map(genre => <option value={genre.id} key={genre.id}>{genre.name}</option>)}
         </select>
       </label>
-      <label>Rank by
+      <label>Show
         <select value={value.metric} onChange={event => {
           const metric = event.target.value
-          if (metric === 'contributors' || metric === 'clips' || metric === 'time') onChange({ ...value, metric })
+          if (metric === 'clips' || metric === 'time') onChange({ ...value, metric })
         }}>
-          <option value="contributors">Unique contributors</option>
-          <option value="clips">Contributed clips</option>
+          <option value="clips">Contributions (clips)</option>
           <option value="time">Recorded minutes</option>
         </select>
       </label>
@@ -78,37 +77,28 @@ function Filters({ value, options, onChange }: {
   )
 }
 
-function Ranking({ title, rows, measure, sort, empty }: {
-  title: string; rows: AnalyticsRank[]; measure: string; sort: AnalyticsMetric; empty: string
+function Ranking({ title, rows, sort, empty }: {
+  title: string; rows: AnalyticsRank[]; sort: AnalyticsMetric; empty: string
 }) {
-  const field = sort === 'time' ? 'seconds' : sort === 'clips' ? 'clips' : 'value'
-  const max = Math.max(1, ...rows.map(row => row[field]))
+  const byTime = sort === 'time'
+  const value = (row: AnalyticsRank) => byTime ? row.seconds : row.clips
+  const max = Math.max(1, ...rows.map(value))
   return (
-    <section className="card audience-panel audience-rank-panel">
+    <section className="card audience-panel audience-rank-panel" aria-label={title}>
       <h2>{title}</h2>
-      <p className="muted">{measure}</p>
-      {rows.length ? <table className="audience-table" aria-label={title}>
-        <thead><tr>
-          <th scope="col">Name</th>
-          <th scope="col" aria-sort={sort === 'contributors' ? 'descending' : undefined}>People</th>
-          <th scope="col" aria-sort={sort === 'clips' ? 'descending' : undefined}>Clips</th>
-          <th scope="col" aria-sort={sort === 'time' ? 'descending' : undefined}>Min.</th>
-        </tr></thead>
-        <tbody>
-          {rows.map(row => <tr key={(row.artist ?? '') + ':' + row.name}>
-            <th scope="row">{row.name}{row.artist && <small>{row.artist}</small>}
-              <span className="audience-track" aria-hidden="true"><span style={{ width: (100 * row[field] / max) + '%' }} /></span>
-            </th>
-            <td>{number.format(row.value)}</td>
-            <td>{number.format(row.clips)}</td>
-            <td>{minutes(row.seconds)}</td>
-          </tr>)}
-        </tbody>
-      </table> : <p>{empty}</p>}
+      <p className="muted">{byTime ? 'Identified minutes of footage' : 'Distinct contributed clips'}</p>
+      {rows.length ? <ol className="audience-rank">
+        {rows.map(row => (
+          <li key={(row.artist ?? '') + ':' + row.name}>
+            <span>{row.name}{row.artist && <small>{row.artist}</small>}</span>
+            <strong>{byTime ? minutes(row.seconds) + ' min' : number.format(row.clips)}</strong>
+            <span className="audience-track" aria-hidden="true"><span style={{ width: (100 * value(row) / max) + '%' }} /></span>
+          </li>
+        ))}
+      </ol> : <p>{empty}</p>}
     </section>
   )
 }
-
 function Board({ data, demo, selection, onChange, pending, failed }: {
   data: Audience; demo: boolean; selection: Selection; onChange: (value: Selection) => void; pending?: boolean; failed?: boolean
 }) {
@@ -135,9 +125,9 @@ function Board({ data, demo, selection, onChange, pending, failed }: {
       <p className="muted">Filters apply to the three rankings. Minutes count identified footage across clips; clips and matches can belong to more than one genre.</p>
       <div className="audience-grid" aria-busy={pending}>
         {failed ? null : pending ? <p role="status">Updating rankings.</p> : <>
-          <Ranking title="Music genres" rows={data.genres} measure="People, contributed clips and identified minutes by genre" sort={selection.metric} empty={empty} />
-          <Ranking title="Top recorded artists" rows={data.artists} measure="People, contributed clips and identified minutes by artist" sort={selection.metric} empty={empty} />
-          <Ranking title="Top matched tracks" rows={data.tracks} measure="People, contributed clips and identified minutes by track" sort={selection.metric} empty={empty} />
+          <Ranking title="Music genres" rows={data.genres} sort={selection.metric} empty={empty} />
+          <Ranking title="Top recorded artists" rows={data.artists} sort={selection.metric} empty={empty} />
+          <Ranking title="Top matched tracks" rows={data.tracks} sort={selection.metric} empty={empty} />
         </>}
         <Chart title="Age bands" rows={data.age_bands} measure="Whole event · contributors who chose to share a range" empty={empty} />
         <section className="card audience-panel audience-promo">
