@@ -16,6 +16,7 @@ export function StaffShell({
   scope = 'event',
   pipeline,
   step,
+  compact = false,
   children,
 }: {
   title: string
@@ -25,6 +26,7 @@ export function StaffShell({
   pipeline?: Pipeline
   /** The screen's place in the pipeline. */
   step?: StepId
+  compact?: boolean
   children: ReactNode
 }) {
   const access = useContext(StaffAccessContext)
@@ -47,6 +49,36 @@ export function StaffShell({
     projectTools.push({ to: '/staff/overview', label: 'Live overview' })
     if (canViewSubmissions(access)) projectTools.push({ to: '/staff/submissions', label: 'Submissions' })
     if (access.session.can_manage_access) projectTools.push({ to: '/staff/access', label: 'Access' })
+  }
+
+  if (compact) {
+    return (
+      <main className="page staff staff-compact">
+        <header className="wrap staff-compact-bar">
+          <div className="staff-compact-event">
+            {pipeline && canUsePipeline(access) ? <EventPicker hashtag={hashtag} path={path} single={eventLink} /> : eventLink}
+          </div>
+          <StepStrip data={pipeline?.data} current={step} path={path} event={hashtag} showSteps={canUsePipeline(access)} showEvent={false} />
+          {(eventTools.length > 0 || projectTools.length > 0) && (
+            <details className="staff-compact-more" onKeyDown={event => {
+              if (event.key !== 'Escape' || !event.currentTarget.open) return
+              event.currentTarget.open = false
+              event.currentTarget.querySelector('summary')?.focus()
+            }}>
+              <summary>More</summary>
+              <div className="staff-compact-menu">
+                <StaffLinks label="Event tools" links={eventTools} path={path} event={hashtag} />
+                <StaffLinks label="Project" links={projectTools} path={path} event={hashtag} />
+              </div>
+            </details>
+          )}
+        </header>
+        <div className="wrap staff-body">
+          <h1 className={canUsePipeline(access) ? 'sr-only' : 'display staff-title'}>{title}</h1>
+          {children}
+        </div>
+      </main>
+    )
   }
 
   return (
