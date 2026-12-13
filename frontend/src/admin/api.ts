@@ -98,12 +98,12 @@ export type EventName = { name: string; hashtag: string }
 
 export function getWrappedSchedule(hashtag: string, signal?: AbortSignal) {
   return request<{ cutoff: number | null; published: boolean; recognition_enabled: boolean }>(
-    `/events/${encodeURIComponent(hashtag)}/wrapped`, { signal },
+    `/events/${encodeURIComponent(hashtag)}?view=wrapped`, { signal },
   )
 }
 
 export function setWrappedSchedule(hashtag: string, endsAt: string, timezone: string, cutoff: string) {
-  return request<{ cutoff: string }>(`/events/${encodeURIComponent(hashtag)}/wrapped`, {
+  return request<{ cutoff: string }>(`/events/${encodeURIComponent(hashtag)}?view=wrapped`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ends_at: endsAt, timezone, cutoff: cutoff || null }),

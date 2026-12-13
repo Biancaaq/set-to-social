@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import Landing from './landing/Landing'
 import { localDev } from './localDev'
 import { PillLink } from './ui/Pill'
@@ -7,12 +7,13 @@ import { SiteHeader } from './ui/SiteHeader'
 import { usePath } from './ui/navigation'
 import UploadPage from './upload/UploadPage'
 
-const AdminPage = lazy(() => import('./admin/AdminPage'))
 const SyncPage = lazy(() => import('./sync/SyncPage'))
 const StaffArea = lazy(() => import('./staff/StaffArea'))
 const AccessPage = lazy(() => import('./staff/AccessPage'))
 const SubmissionsPage = lazy(() => import('./staff/SubmissionsPage'))
 const StaffHub = lazy(() => import('./staff/StaffHub'))
+const StaffOverview = lazy(() => import('./staff/Overview'))
+const WrappedSettings = lazy(() => import('./staff/WrappedSettings'))
 const Footage = lazy(() => import('./staff/Footage'))
 const Review = lazy(() => import('./staff/Review'))
 const StaffSync = lazy(() => import('./staff/Sync'))
@@ -31,7 +32,8 @@ function Screen({ path }: { path: string }) {
   if (upload) return <UploadPage key={upload[1]} hashtag={decodeURIComponent(upload[1])} />
   if (localDev && /^\/(?:signup|staff\/(?:access|submissions))\/?$/.test(path)) return <LocalOnlyNotice />
   if (/^\/my-videos\/?$/.test(path)) return localDev ? <LocalOnlyNotice /> : <MyVideos />
-  if (/^\/admin\/?$/.test(path)) return <AdminPage />
+  if (/^\/staff\/overview\/?$/.test(path)) return <StaffOverview />
+  if (/^\/staff\/wrapped\/?$/.test(path)) return <WrappedSettings />
   if (/^\/staff\/footage\/?$/.test(path)) return <Footage />
   if (/^\/staff\/uploads\/?$/.test(path)) return <StaffUploads />
   if (/^\/staff\/review\/?$/.test(path)) return <Review />
@@ -64,8 +66,14 @@ function NotFound() {
   )
 }
 
+function LegacyStaffRedirect() {
+  useEffect(() => window.location.replace('/staff' + window.location.search), [])
+  return <div className="screen-loading" />
+}
+
 export default function App() {
   const path = usePath()
+  if (/^\/admin\/?$/.test(path)) return <LegacyStaffRedirect />
 
   // Wrapped is a full-screen story, without the site around it.
   const wrapped = path.match(/^\/w\/([a-zA-Z0-9_-]+)\/?$/)

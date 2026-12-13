@@ -11,6 +11,7 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request, R
 from app.db import get_db
 from app.staff_auth import Identity
 from app.upload_auth import require_upload_email
+from app.wrapped import recap
 
 router = APIRouter(prefix="/api/events/me/clips")
 COOKIE = "__Secure-ssc_fan_video"
@@ -38,7 +39,10 @@ def list_clips(
     identity: Annotated[Identity | None, Depends(require_upload_email)],
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
     previous: Annotated[str | None, Cookie(alias=COOKIE)] = None,
+    wrapped_event: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
 ) -> dict:
+    if wrapped_event is not None:
+        return recap(wrapped_event, conn, request, response, identity)
     now = int(time.time())
     if not identity or identity.expires <= now:
         raise HTTPException(401, detail={"message": "Sign in to see your videos."})

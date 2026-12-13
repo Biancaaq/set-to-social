@@ -82,7 +82,7 @@ export default function LiveWrapped({ hashtag }: { hashtag: string }) {
     async function refresh() {
       try {
         const token = await account.getIdToken()
-        const response = await fetch('/api/events/' + encodeURIComponent(hashtag) + '/wrapped', {
+        const response = await fetch('/api/events/me/clips?wrapped_event=' + encodeURIComponent(hashtag), {
           headers: { Authorization: 'Bearer ' + token },
           cache: 'no-store',
           signal: controller.signal,

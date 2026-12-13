@@ -158,7 +158,7 @@ export default function SyncPage({ hashtag, embedded = false }: { hashtag: strin
 
       {problem && (
         <p className="sv-error" role="alert">
-          {problem} {problem === SIGN_IN_MESSAGE && <a href="/admin">Open the sign-in</a>}
+          {problem} {problem === SIGN_IN_MESSAGE && <a href="/staff">Open the sign-in</a>}
         </p>
       )}
       {report === undefined && !error && <p className="sv-dim">Loading…</p>}

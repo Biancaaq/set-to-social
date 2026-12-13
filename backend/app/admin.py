@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
-from app import edit, editor_export, prepare, publish
+from app import edit, editor_export, prepare, publish, wrapped
 from app.db import get_db, now, worker_state
 from app.my_uploads import PLAYABLE
 from app.pipeline import sync
@@ -171,8 +171,12 @@ def draft_summary(conn: sqlite3.Connection, render: sqlite3.Row) -> dict:
 
 
 @router.get("/events/{hashtag}")
-def dashboard(hashtag: str, conn: Db, request: Request) -> dict:
+def dashboard(
+    hashtag: str, conn: Db, request: Request, view: Literal["wrapped"] | None = None
+) -> dict:
     event = find_event(conn, hashtag)
+    if view == "wrapped":
+        return wrapped.schedule_status(event["hashtag"], conn, request)
     local = request.app.state.local
     worker_running, has_ffmpeg = worker_state(conn)
     rows = conn.execute(
@@ -257,6 +261,14 @@ def dashboard(hashtag: str, conn: Db, request: Request) -> dict:
 
 
 Decision = Literal["keep", "reject"] | None
+
+
+@router.put("/events/{hashtag}")
+def update_event(
+    hashtag: str, body: wrapped.Schedule, conn: Db, view: Literal["wrapped"]
+) -> dict:
+    event = find_event(conn, hashtag)
+    return wrapped.schedule(event["hashtag"], body, conn)
 
 
 class Selection(BaseModel):

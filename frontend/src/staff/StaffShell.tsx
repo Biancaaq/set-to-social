@@ -1,6 +1,7 @@
-import { useContext, type ReactNode } from 'react'
+import { useContext, useEffect, useState, type ReactNode } from 'react'
+import { getEvents, type EventName } from '../admin/api'
 import { localDev } from '../localDev'
-import { canViewSubmissions, StaffAccessContext } from './staffAccessContext'
+import { canUsePipeline, canViewSubmissions, StaffAccessContext } from './staffAccessContext'
 import { eventFromUrl, type StepId, withEvent } from './pipeline'
 import type { Pipeline } from './usePipeline'
 import { usePath } from '../ui/navigation'
@@ -38,6 +39,8 @@ export function StaffShell({
 }) {
   const access = useContext(StaffAccessContext)
   const tabs = [...TABS]
+  if (canUsePipeline(access)) tabs.push({ to: '/staff/wrapped', label: 'Wrapped' })
+  if (!localDev && access.kind === 'signed-in') tabs.push({ to: '/staff/overview', label: 'Live overview' })
   if (!localDev && canViewSubmissions(access)) tabs.push({ to: '/staff/submissions', label: 'Submissions' })
   if (!localDev && access.kind === 'signed-in' && access.session.can_manage_access) {
     tabs.push({ to: '/staff/access', label: 'Access' })
@@ -55,7 +58,12 @@ export function StaffShell({
           <h1 className="display display-xl">{title}</h1>
           <p className="lede">{intro}</p>
         </div>
-        {actions && <div className="staff-head-actions">{actions}</div>}
+        {(actions || (pipeline && canUsePipeline(access))) && (
+          <div className="staff-head-actions">
+            {pipeline && canUsePipeline(access) && <EventPicker hashtag={hashtag} path={path} />}
+            {actions}
+          </div>
+        )}
       </div>
       <nav className="wrap staff-tabs" aria-label="Staff screens">
         {tabs.map((tab) => (
@@ -75,4 +83,22 @@ export function StaffShell({
       <div className="wrap staff-body">{children}</div>
     </main>
   )
+}
+
+function EventPicker({ hashtag, path }: { hashtag: string; path: string }) {
+  const [events, setEvents] = useState<EventName[]>([])
+  useEffect(() => {
+    const controller = new AbortController()
+    void getEvents(controller.signal).then(result => {
+      if (!controller.signal.aborted) setEvents(result)
+    }).catch(() => { /* Keep the current event if the list is unavailable. */ })
+    return () => controller.abort()
+  }, [])
+  if (events.length < 2) return null
+  return <select aria-label="Staff event" value={hashtag} onChange={event => {
+    window.location.assign(withEvent(path, event.target.value))
+  }}>
+    {!events.some(event => event.hashtag === hashtag) && <option value={hashtag} disabled>Choose an event</option>}
+    {events.map(event => <option key={event.hashtag} value={event.hashtag}>{event.name}</option>)}
+  </select>
 }

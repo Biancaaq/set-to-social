@@ -38,7 +38,16 @@ export default function StaffHub() {
     >
       {!localDev && access.kind === 'signed-in' && <div className="card gate"><GoogleSignIn /></div>}
       {localDev && <p className="card step-note">Local app · No Google sign-in or production data. Each clip counts as its own camera, so one person can try it.</p>}
-      <StaffGate pipeline={pipeline}>{(data) => <Steps data={data} />}</StaffGate>
+      <StaffGate pipeline={pipeline}>{(data) => <>
+        <Steps data={data} />
+        <section className="card hub-next" aria-labelledby="hub-wrapped-title">
+          <div>
+            <h2 className="display display-m" id="hub-wrapped-title">Festival Wrapped</h2>
+            <p className="muted">Set when the festival-wide recap closes for uploads.</p>
+          </div>
+          <PillLink to={withEvent('/staff/wrapped', data.event.hashtag)} variant="violet">Manage Wrapped</PillLink>
+        </section>
+      </>}</StaffGate>
 
       <section className="hub-sample" aria-labelledby="sample-title">
         <h2 id="sample-title" className="display display-m">

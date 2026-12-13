@@ -24,7 +24,7 @@ export default function StaffUploads() {
       ) : (
         <section className="card gate">
           <p>Only staff admins and owners can see all uploads.</p>
-          <PillLink to="/admin" variant="ghost" size="sm">Open read-only live overview</PillLink>
+          <PillLink to="/staff/overview" variant="ghost" size="sm">Open read-only live overview</PillLink>
         </section>
       ))}
     </StaffShell>
