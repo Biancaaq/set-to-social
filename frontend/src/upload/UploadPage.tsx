@@ -5,7 +5,6 @@ import { getDeviceId } from './device'
 import { checkFile, formatBytes, readDuration, uploadFile, type Phase } from './uploader'
 import { ClipArt } from '../ui/ClipArt'
 import { Link } from '../ui/router'
-import { navigate } from '../ui/navigation'
 import { Pill, PillLink } from '../ui/Pill'
 import type { User } from '@firebase/auth'
 import { localDev } from '../localDev'
@@ -92,16 +91,20 @@ export default function UploadPage({ hashtag, embedded = false, staffAccount, on
   const nextId = useRef(1)
   const running = useRef(false)
   const [tick, setTick] = useState(0)
-  const [stayHere, setStayHere] = useState(false)
   const sentCount = items.filter(item => item.state === 'done').length
   const canOpenLibrary = !embedded && !localDev && Boolean(emailUser)
-  const openingLibrary = canOpenLibrary && !stayHere && sentCount > 0 && sentCount === items.length
+  const completed = sentCount > 0 && sentCount === items.length
   const wrappedUrl = event?.wrapped_enabled ? `/w/${encodeURIComponent(event.hashtag)}` : null
+  const receiptHeading = useRef<HTMLHeadingElement>(null)
+  const announcedCount = useRef(0)
   useEffect(() => {
-    if (!openingLibrary) return
-    const timer = window.setTimeout(() => navigate('/my-videos'), 5000)
-    return () => window.clearTimeout(timer)
-  }, [openingLibrary])
+    if (embedded || !completed || announcedCount.current === sentCount) return
+    const heading = receiptHeading.current
+    if (!heading) return
+    announcedCount.current = sentCount
+    heading.focus({ preventScroll: true })
+    heading.scrollIntoView({ block: 'center' })
+  }, [completed, embedded, sentCount])
 
   const update = (id: number, change: Partial<Item>) =>
     setItems((list) => list.map((item) => (item.id === id ? { ...item, ...change } : item)))
@@ -172,7 +175,6 @@ export default function UploadPage({ hashtag, embedded = false, staffAccount, on
   const selectedCount = items.filter(item => item.state === 'selected').length
   const visibleItems = items.filter(item => item.state !== 'done')
   const failedCount = visibleItems.filter(item => item.state === 'failed').length
-  const completed = sentCount > 0 && visibleItems.length === 0
   const checking = items.some(item => item.state === 'checking')
   const uploading = items.some(item => ['queued', 'uploading', 'reconnecting', 'offline'].includes(item.state))
   const showDetails = (!embedded && !completed) || selectedCount > 0 || uploading || failedCount > 0 || confirming
@@ -223,7 +225,6 @@ export default function UploadPage({ hashtag, embedded = false, staffAccount, on
       handle: details.handle, version: event.consent.version, text: event.consent.text,
     } } : undefined
     if (embedded) setStaffField({ consent: false })
-    setStayHere(false)
     setItems(list => list.map(item => selected.has(item.id) && item.state === 'selected'
       ? { ...item, details, credit: uploadCredit, state: 'queued' } : item))
   }
@@ -253,6 +254,26 @@ export default function UploadPage({ hashtag, embedded = false, staffAccount, on
     void addFiles(files)
   }
 
+  const uploadReceipt = sentCount > 0 && <section className={embedded ? 'staff-upload-receipt' : 'upload-complete'} aria-label="Upload receipt">
+    <div role="status">
+      <h2 ref={embedded ? undefined : receiptHeading} tabIndex={embedded ? undefined : -1}>{sentCount === 1 ? '1 clip uploaded' : `${sentCount} clips uploaded`}</h2>
+      <p>{embedded ? 'Track processing and play previews in the event footage list.'
+        : 'Your clips were received. You do not need to upload them again.'}</p>
+    </div>
+    {canOpenLibrary && <div className="upload-email-actions">
+      <PillLink to="/my-videos" size="sm">Go to My videos</PillLink>
+      {wrappedUrl && <PillLink to={wrappedUrl} size="sm" variant="ghost">Open my Wrapped</PillLink>}
+    </div>}
+    {!embedded && <details className="upload-sent-list">
+      <summary className={localDev ? 'pill pill-primary pill-sm upload-sent-action' : undefined}>
+        {localDev ? 'View my uploaded clips' : 'Compare uploaded clips'}
+      </summary>
+      {localDev && <p className="upload-muted upload-sent-explainer">Only clips sent from this page are shown in local preview.</p>}
+      {items.filter(item => item.state === 'done').map(item =>
+        <SentClip key={item.id} item={item} />)}
+    </details>}
+  </section>
+
   return (
     <Container className={containerClass}>
       {!embedded && <header className="upload-header">
@@ -274,27 +295,7 @@ export default function UploadPage({ hashtag, embedded = false, staffAccount, on
       )}
 
       <section className="upload-card upload-flow" aria-label="Submit footage">
-        {sentCount > 0 && <section className={embedded ? 'staff-upload-receipt' : 'upload-complete'} aria-label="Upload receipt">
-          <div role="status">
-            <h2>{sentCount === 1 ? '1 clip uploaded' : `${sentCount} clips uploaded`}</h2>
-            <p>{embedded ? 'Track processing and play previews in the event footage list.'
-              : openingLibrary ? 'Opening My videos in five seconds.'
-                : 'Your clips were received. You do not need to upload them again.'}</p>
-          </div>
-          {canOpenLibrary && <div className="upload-email-actions">
-            <PillLink to="/my-videos" size="sm">Go to My videos</PillLink>
-            {wrappedUrl && <PillLink to={wrappedUrl} size="sm" variant="ghost">Open my Wrapped</PillLink>}
-            {openingLibrary && <Pill type="button" variant="ghost" size="sm" onClick={() => setStayHere(true)}>Stay here</Pill>}
-          </div>}
-          {!embedded && <details className="upload-sent-list">
-            <summary className={localDev ? 'pill pill-primary pill-sm upload-sent-action' : undefined}>
-              {localDev ? 'View my uploaded clips' : 'Compare uploaded clips'}
-            </summary>
-            {localDev && <p className="upload-muted upload-sent-explainer">Only clips sent from this page are shown in local preview.</p>}
-            {items.filter(item => item.state === 'done').map(item =>
-              <SentClip key={item.id} item={item} />)}
-          </details>}
-        </section>}
+        {embedded && uploadReceipt}
         <section className="upload-stage">
           {embedded ? (
             <header className="staff-upload-heading">
@@ -387,6 +388,7 @@ export default function UploadPage({ hashtag, embedded = false, staffAccount, on
                   : <UploadStatus title={visibleItems.length ? 'No valid videos selected' : 'Choose videos to get started'}
                     description={visibleItems.length ? 'Check the messages by each file, then choose a supported video.' : 'Nothing is being uploaded yet.'} />}
         </section>}
+        {!embedded && uploadReceipt}
       </section>
     </Container>
   )

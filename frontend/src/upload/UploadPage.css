@@ -439,7 +439,7 @@
   gap: .75rem;
 }
 .upload-complete h2, .upload-complete p { margin: 0; }
-.upload-complete h2 { font-size: 1.05rem; color: #b7efd1; }
+.upload-complete h2 { font-size: clamp(1.25rem, 4vw, 1.55rem); color: #b7efd1; scroll-margin-block: 5rem; }
 .upload-complete p { color: var(--text-2); font-size: .85rem; margin-top: .2rem; }
 .video-library { width: min(100% - 2rem, 64rem); }
 .video-library .upload-header { min-height: 0; background: var(--surface); }
