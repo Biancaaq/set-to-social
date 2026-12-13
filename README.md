@@ -145,6 +145,96 @@ Each upload gets a compressed copy (540p, 30 fps, about 1 Mbit/s) made with
 `ffmpeg` on your PATH, or set `SETTOSOCIAL_FFMPEG` to its full path. Without it, uploads
 still work, and their copies are made once ffmpeg is there.
 
+### Instagram and TikTok setup
+
+This needs a deployed site with HTTPS; `npm run dev` doesn't load these credentials. Instagram is
+set up on [Meta for Developers](https://developers.facebook.com/), TikTok on
+[TikTok for Developers](https://developers.tiktok.com/). The variables are listed in
+[`.env.example`](.env.example) and belong in the backend's private environment file.
+
+#### Instagram Story tag to upload link
+
+```mermaid
+sequenceDiagram
+    actor Fan
+    participant IG as Instagram (Meta)
+    participant API as SetToSocial API
+    participant Web as Upload page
+
+    Fan->>IG: Posts a Story that mentions the event account
+    IG->>API: POST /api/webhooks/instagram (signed with the app secret)
+    API->>IG: GET /{IGSID}?fields=username
+    API->>IG: POST /{account id}/messages (DM with a signed link)
+    IG->>Fan: Direct message
+    Fan->>Web: Opens /signup?ig_token=...
+    Web->>API: POST /api/instagram/invite/preview
+    API-->>Web: Username, shown as verified
+    Fan->>Web: Verifies their email, accepts the terms, taps Upload
+    Web->>API: POST /api/instagram/invite/confirm
+    Web->>API: POST /api/events/{hashtag}/clips (with the token)
+```
+
+The fan never logs in to Instagram or grants the app anything. The link proves which account
+mentioned the event, and the email verification above is still required.
+
+1. **Accounts.** Use an Instagram professional (Business or Creator) account linked to a Facebook
+   Page. In Instagram's message settings, under **Connected tools**, allow access to messages.
+2. **App.** In the Meta app dashboard, create a Business app, add the Instagram product (API
+   setup with Facebook Login) and Webhooks.
+3. **Permissions.** Grant `instagram_basic`, `instagram_manage_messages`,
+   `pages_manage_metadata`, `pages_show_list` and `pages_read_engagement`. For posting finished
+   videos, add `instagram_content_publish`.
+4. **Token and ids.** Set:
+
+   | Variable | Value |
+   | --- | --- |
+   | `INSTAGRAM_APP_SECRET` | App settings → Basic → App secret |
+   | `INSTAGRAM_ACCESS_TOKEN` | Long-lived Page access token with the permissions above |
+   | `INSTAGRAM_ACCOUNT_ID` | Id of the Instagram professional account |
+   | `INSTAGRAM_WEBHOOK_VERIFY_TOKEN` | A random string you choose |
+   | `INSTAGRAM_INVITE_SECRET` | A different long random string; it signs the links |
+   | `APP_BASE_URL` | The public site, e.g. `https://set-to-social.thrivesolution.ro` |
+
+   `INSTAGRAM_GRAPH_API_VERSION`, `INSTAGRAM_INVITE_PATH` and `INSTAGRAM_INVITE_TTL_SECONDS`
+   (24 hours) have defaults.
+5. **Webhook.** Restart the API, then set the callback URL to
+   `<APP_BASE_URL>/api/webhooks/instagram` with the same verify token, and subscribe to the
+   `messages` field. Also subscribe the app to the linked Page (`/{page-id}/subscribed_apps`).
+6. **Go live.** Publish the app. Until Meta's App Review grants advanced access, only accounts with
+   a role on the app can be used for testing.
+
+To check it, mention the account in a Story from a test account: the DM should arrive with the
+link, and the account appears on **Submissions** (`/staff/submissions`), where the owner can also
+change the reply text.
+
+- Anyone who has a link can use it until it expires, so don't share real ones in screenshots or
+  videos, and turn off access logs that record invite query strings.
+- Duplicate webhooks are filtered in memory, so run a single API worker.
+
+#### TikTok (posting finished videos)
+
+There is **no TikTok Story tag flow**: fans give an Instagram username or use the Instagram link.
+TikTok is only connected to the organizer's account, to send a finished video to its inbox.
+
+1. Create an app on TikTok for Developers, add **Login Kit** and the **Content Posting API**,
+   request the `video.upload` scope and register a redirect URI.
+2. Authorize the organizer's account once, by hand (the app has no callback for this). Open:
+
+   ```
+   https://www.tiktok.com/v2/auth/authorize/?client_key=<CLIENT_KEY>&scope=video.upload&response_type=code&redirect_uri=<REDIRECT_URI>&state=<RANDOM>
+   ```
+
+3. Check that `state` came back unchanged, then exchange the `code` from the redirect (URL-decoded)
+   for tokens: `POST https://open.tiktokapis.com/v2/oauth/token/`, form-encoded, with
+   `client_key`, `client_secret`, `code`, `grant_type=authorization_code` and the same
+   `redirect_uri`.
+4. Set `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` and `TIKTOK_REFRESH_TOKEN`. The backend gets
+   access tokens from the refresh token and keeps any replacement in its data folder.
+
+Staff then post a finished video from the app. The caption, visibility and final **Post** happen in
+the TikTok app; publishing directly needs TikTok to audit the app. Instagram videos are published
+as Reels, not Stories.
+
 ### Staff pipeline
 
 Open [Local staff](http://localhost:5173/staff) after `npm run dev` and upload at least two test
