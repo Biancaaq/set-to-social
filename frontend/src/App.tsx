@@ -83,6 +83,10 @@ export default function App() {
   const path = usePath()
   if (/^\/admin\/?$/.test(path)) return <LegacyStaffRedirect />
 
+  if (/^\/events\/[^/]+\/?$/.test(path)) {
+    return <Suspense fallback={<div className="screen-loading" />}><Screen path={path} /></Suspense>
+  }
+
   // Wrapped is a full-screen story, without the site around it.
   const wrapped = path.match(/^\/w\/([a-zA-Z0-9_-]+)\/?$/)
   if (wrapped) {

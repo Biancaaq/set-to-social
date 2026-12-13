@@ -46,6 +46,7 @@ export function ShareVideo({
   const [asking, setAsking] = useState<Platform | null>(null)
   const [sending, setSending] = useState<Platform | null>(null)
   const [error, setError] = useState('')
+  const [exporting, setExporting] = useState<Editor | null>(null)
   const question = PLATFORMS.find((p) => p.id === asking)
 
   function post(platform: Platform) {
@@ -81,8 +82,15 @@ export function ShareVideo({
           )
         })}
         {children}
-        {video.can_reopen && <ExportMenu id={video.id} />}
+        {video.can_reopen && <ExportMenu id={video.id} onExport={setExporting} />}
       </div>
+
+      {exporting && (
+        <p className="muted" role="status">
+          Preparing your {EDITORS.find((e) => e.id === exporting)?.name} project. It holds the full original clips, so it can be
+          several GB. The download appears in your browser once it's packed; this can take a minute or more.
+        </p>
+      )}
 
       {question && (
         <div className="video-confirm card" role="group" aria-label={question.label}>
@@ -131,7 +139,7 @@ export function ShareVideo({
   )
 }
 
-function ExportMenu({ id }: { id: number }) {
+function ExportMenu({ id, onExport }: { id: number; onExport: (editor: Editor) => void }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
 
@@ -148,7 +156,11 @@ function ExportMenu({ id }: { id: number }) {
         <ul className="video-export-menu" aria-label="Export for further edits">
           {EDITORS.map(({ id: editor, name, Logo }) => (
             <li key={editor}>
-              <a href={exportUrl(id, editor)} download onClick={() => setOpen(false)}>
+              <a href={exportUrl(id, editor)} download onClick={() => {
+                  setOpen(false)
+                  onExport(editor)
+                }}
+              >
                 <Logo />
                 {name}
               </a>

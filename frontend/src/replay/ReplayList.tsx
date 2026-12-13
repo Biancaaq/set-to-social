@@ -2,18 +2,19 @@ import { useEffect, useState } from 'react'
 import { Link } from '../ui/router'
 import { listConcerts, type ConcertCard } from './api'
 import { clock } from './logic'
+import { parisCard } from './paris'
 import './replay.css'
 
 /** The Events tab: every concert whose footage staff has published as a replay. */
 export default function ReplayList() {
   const [shows, setShows] = useState<ConcertCard[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [offline, setOffline] = useState(false)
 
   useEffect(() => {
     let cancelled = false
     listConcerts()
       .then((s) => !cancelled && setShows(s))
-      .catch((e: Error) => !cancelled && setError(e.message))
+      .catch(() => !cancelled && setOffline(true))
     return () => {
       cancelled = true
     }
@@ -27,11 +28,11 @@ export default function ReplayList() {
         Every concert, filmed by the people in the crowd. Pick one, jump to any artist or song, and switch to another
         phone without losing your place.
       </p>
-      {error && <p className="rp-error">{error}</p>}
-      {!error && shows === null && <p className="rp-dim">Loading…</p>}
-      {shows?.length === 0 && <p className="rp-dim">No concert replay is open yet. Check back after the next night.</p>}
+      {offline && <p className="rp-dim">Only the built-in Paris replay is available offline.</p>}
+      {!offline && shows === null && <p className="rp-dim">Loading more events…</p>}
+      {shows?.length === 0 && <p className="rp-dim">More concerts coming soon.</p>}
       <ul className="rp-cards">
-        {shows?.map((show) => (
+        {[parisCard, ...(shows ?? []).filter(show => show.hashtag !== parisCard.hashtag)].map((show) => (
           <li key={show.hashtag}>
             <Link to={`/events/${encodeURIComponent(show.hashtag)}`} className="rp-card">
               <span className="rp-card-name">{show.name}</span>

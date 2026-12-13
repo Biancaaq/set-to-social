@@ -29,3 +29,7 @@ Thumbs.db
 # Test media (re-create with backend/tools)
 testdata/*
 !testdata/CREDITS.md
+
+# Generated renders and scratch work
+/output/
+/tmp/
