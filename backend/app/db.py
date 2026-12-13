@@ -130,6 +130,27 @@ CREATE TABLE IF NOT EXISTS candidates (
 );
 
 CREATE INDEX IF NOT EXISTS candidates_by_render ON candidates (render_id, slot);
+
+-- The concert replay's lineup: who plays what, and when. Times are seconds on the
+-- timeline of one sync group (a stretch of footage the clips share a clock for).
+CREATE TABLE IF NOT EXISTS segments (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id    INTEGER NOT NULL REFERENCES events(id),
+    group_id    INTEGER NOT NULL,
+    start_s     REAL NOT NULL,
+    end_s       REAL NOT NULL,
+    artist      TEXT,
+    title       TEXT,
+    -- recognized: a music recognition service named it. staff: typed in by staff, and
+    -- never replaced by a rebuild. unknown: nothing recognised it.
+    source      TEXT NOT NULL CHECK (source IN ('recognized', 'staff', 'unknown')),
+    created_at  TEXT NOT NULL,
+    -- Which clips make up the group, so a lineup follows its footage when sync
+    -- numbers the groups differently the next time.
+    group_key   TEXT
+);
+
+CREATE INDEX IF NOT EXISTS segments_by_event ON segments (event_id, group_id, start_s);
 """
 
 # Event setup (a staff screen) isn't built yet, so the database always has one demo
@@ -197,6 +218,24 @@ def init(path: Path) -> None:
         if "mode" not in render_columns:
             conn.execute(
                 "ALTER TABLE renders ADD COLUMN mode TEXT NOT NULL DEFAULT 'auto'"
+            )
+        event_columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(events)")
+        }
+        segment_columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(segments)")
+        }
+        if "group_key" not in segment_columns:
+            conn.execute("ALTER TABLE segments ADD COLUMN group_key TEXT")
+        if "replay_hidden" not in clip_columns:
+            # Staff keeps a clip out of the replay without withdrawing it.
+            conn.execute(
+                "ALTER TABLE clips ADD COLUMN replay_hidden INTEGER NOT NULL DEFAULT 0"
+            )
+        if "replay_published" not in event_columns:
+            # Fans' footage is shown to the public only once staff publishes the replay.
+            conn.execute(
+                "ALTER TABLE events ADD COLUMN replay_published INTEGER NOT NULL DEFAULT 0"
             )
         if "plan" not in render_columns:
             conn.execute("ALTER TABLE renders ADD COLUMN plan TEXT")

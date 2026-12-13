@@ -1,3 +1,4 @@
+import { uploadPath } from '../eventLink'
 import { Link } from './router'
 import './siteFooter.css'
 
@@ -8,7 +9,7 @@ export function SiteFooter() {
         SET<span>TO</span>SOCIAL
       </Link>
       <nav aria-label="Footer">
-        <Link to="/e/FestivalMainStage">Upload clips</Link>
+        <Link to={uploadPath}>Upload clips</Link>
         <Link to="/w/festival">Wrapped</Link>
         <Link to="/staff/footage">Footage</Link>
         <Link to="/staff/review">Review</Link>

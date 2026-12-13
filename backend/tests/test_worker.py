@@ -230,3 +230,41 @@ def test_real_ffmpeg(tmp_path: Path) -> None:
     assert "Audio: aac" in info
     assert preview.stat().st_size < original.stat().st_size
     assert audio.stat().st_size > 48000 * 2 * 5  # About 6 s of 16-bit mono.
+
+
+def test_a_finished_clip_tells_the_replay_which_event_to_update(
+    client: TestClient,
+) -> None:
+    upload(client)
+    state = client.app.state
+    told: list[int] = []
+    worker = Worker(
+        state.db_path,
+        state.storage,
+        find_ffmpeg=lambda: "ffmpeg",
+        run=fake_ffmpeg(),
+        on_clip_ready=told.append,
+    )
+
+    worker.process_one()
+
+    assert told == [1]
+
+
+def test_a_failure_in_that_callback_does_not_lose_the_clip(client: TestClient) -> None:
+    started = upload(client)
+    state = client.app.state
+
+    def broken(event_id: int) -> None:
+        raise RuntimeError("no")
+
+    worker = Worker(
+        state.db_path,
+        state.storage,
+        find_ffmpeg=lambda: "ffmpeg",
+        run=fake_ffmpeg(),
+        on_clip_ready=broken,
+    )
+
+    assert worker.process_one() is True
+    assert clip_row(client, started["clip_id"])["status"] == "compressed"

@@ -60,6 +60,30 @@ far, is left out of the video instead of being guessed. There's no soundboard up
 dashboard yet, so the longest clip's sound is the music; the sync screen at
 `/e/<hashtag>/sync` can use a soundboard recording.
 
+#### Concert replay
+
+`/events` lists the concerts whose replay staff has published; a concert opens on its first
+song, with the lineup (artist, then songs) under the picture and a **Change POV** button
+that moves to another phone filming the same moment without restarting the song
+(`backend/app/replay`, `frontend/src/replay`). Footage is public only after staff presses
+Publish in the Replay tab.
+
+- **What is "the same concert":** the event whose upload link the clip came through.
+  Sync then groups clips of the same song by their sound. A clip no other clip matches is
+  still played, as a song with one camera.
+- **Naming songs** needs an ACRCloud project (`SETTOSOCIAL_ACRCLOUD_HOST`, `_ACCESS_KEY`,
+  `_ACCESS_SECRET`; use "Recorded Audio" and the Audio Fingerprinting engine). A few
+  seconds of audio go to ACRCloud per lookup. Without it, staff types the lineup in the
+  Replay tab. What staff types is never replaced.
+- **It updates itself:** `SETTOSOCIAL_AUTO_REPLAY_DELAY_S` (default 120) after the last
+  clip of an event is processed, the API syncs the event and names the songs of footage
+  that has none yet. `SETTOSOCIAL_AUTO_REPLAY=0` turns this off.
+- **From a terminal:** `uv run --directory backend python -m app.replay.run <hashtag>
+  --data-dir data [--skip-sync] [--only CLIP ...] [--hide CLIP ...] [--unhide CLIP ...]
+  [--publish]` does the same, and `--hide` keeps clips out of the replay.
+- **Upload links:** the site's "Upload clips" buttons lead to `VITE_UPLOAD_EVENT` (the
+  live event's hashtag, set when building the site), else to the demo event.
+
 #### Choosing the segments
 
 "Create clip" makes the video by itself. The other two buttons stop after the planner has

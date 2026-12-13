@@ -1,10 +1,10 @@
-import { EVENT } from '../demo/data'
+import { UPLOAD_EVENT } from '../eventLink'
 import SyncPage from '../sync/SyncPage'
 import { StaffShell } from './StaffShell'
 
 /** The sync screen as a staff section: the real API, for the event in `?event=`. */
 export default function StaffSync() {
-  const hashtag = new URLSearchParams(window.location.search).get('event') || EVENT.hashtag
+  const hashtag = new URLSearchParams(window.location.search).get('event') || UPLOAD_EVENT
   return (
     <StaffShell
       title="Sync"

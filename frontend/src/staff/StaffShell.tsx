@@ -10,7 +10,7 @@ const TABS = [
   { to: '/staff', label: 'Event' },
   { to: '/staff/footage', label: 'Footage' },
   { to: '/staff/review', label: 'Review' },
-  ...(!localDev ? [{ to: '/staff/sync', label: 'Sync' }] : []),
+  ...(!localDev ? [{ to: '/staff/sync', label: 'Sync' }, { to: '/staff/replay', label: 'Replay' }] : []),
 ]
 
 /** The heading, demo-data notice and sub-navigation shared by the staff screens. */

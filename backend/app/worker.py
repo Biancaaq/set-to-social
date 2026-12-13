@@ -28,6 +28,7 @@ class Worker:
         make_video=edit.make_video,
         plan_video=edit.plan_video,
         render_chosen=edit.render_chosen,
+        on_clip_ready=None,
     ) -> None:
         self.db_path = db_path
         self.storage = storage
@@ -36,6 +37,8 @@ class Worker:
         self.make_video = make_video
         self.plan_video = plan_video
         self.render_chosen = render_chosen
+        # Called with the event's id when a clip's compressed copy is ready.
+        self.on_clip_ready = on_clip_ready
         self._wake = threading.Event()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -148,6 +151,15 @@ class Worker:
                 (preview_key, audio_key if has_audio else None, now(), clip["id"]),
             )
             conn.commit()
+            event_id = conn.execute(
+                "SELECT event_id FROM contributors WHERE id = ?",
+                (clip["contributor_id"],),
+            ).fetchone()["event_id"]
+        if self.on_clip_ready and has_audio:
+            try:
+                self.on_clip_ready(event_id)
+            except Exception:
+                log.exception("Scheduling the replay update failed")
         return True
 
     def render_one(self, conn) -> bool:

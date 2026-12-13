@@ -14,7 +14,7 @@ from app import db
 from app.pipeline.media import MediaError, probe
 from app.sync.audio import SAMPLE_RATE, load_audio
 from app.sync.engine import Reference, SyncResult, sync_clip
-from app.sync.network import Link, NetworkResult, sync_clips
+from app.sync.network import NO_OVERLAP, Link, NetworkResult, sync_clips
 
 Progress = Callable[[int, int], None]
 
@@ -40,7 +40,19 @@ def _link(link: Link) -> dict:
     }
 
 
-def build_report(clips: list[dict], result: NetworkResult) -> dict:
+def _started_at(members: list[dict], times: dict[str, float]) -> float | None:
+    """When a group's timeline began, as a clock time, from the clips' recording times.
+
+    Phone clocks are often wrong, so the middle value of what the clips say is used,
+    not any one of them. None when no clip has a recording time.
+    """
+    starts = sorted(times[c["id"]] - c["offset"] for c in members if c["id"] in times)
+    return starts[len(starts) // 2] if starts else None
+
+
+def build_report(
+    clips: list[dict], result: NetworkResult, times: dict[str, float] | None = None
+) -> dict:
     """The result in the shape the staff screen reads.
 
     For a synced clip, `offset` is where it starts on its group's timeline and `rate`
@@ -68,6 +80,7 @@ def build_report(clips: list[dict], result: NetworkResult) -> dict:
             {
                 "id": g,
                 "reference": result.references[g],
+                "started_at": _started_at(members, times or {}),
                 "duration": max(
                     c["offset"] + c["duration"] * c["rate"] for c in members
                 ),
@@ -81,6 +94,9 @@ def build_report(clips: list[dict], result: NetworkResult) -> dict:
                 "name": by_id[p.id]["name"],
                 "duration": by_id[p.id]["duration"],
                 "reason": p.reason,
+                # Nothing to match it against, as opposed to matched badly.
+                "alone": p.reason == NO_OVERLAP,
+                "started_at": (times or {}).get(p.id),
             }
             for p in result.placements.values()
             if p.status == "unsynced"
@@ -175,8 +191,16 @@ def recording_times(root: Path, rows) -> dict[str, float]:
     return times
 
 
-def run_event_sync(root: Path, event_id: int, progress: Progress | None = None) -> dict:
-    """Sync every usable clip of an event and write the result file."""
+def run_event_sync(
+    root: Path,
+    event_id: int,
+    progress: Progress | None = None,
+    only: set[str] | None = None,
+) -> dict:
+    """Sync every usable clip of an event and write the result file.
+
+    `only` limits it to those clip ids. Clips left out keep their status, and the
+    result file then covers just the clips that were synced."""
     with closing(db.connect(root / "app.db")) as conn:
         rows = conn.execute(
             """SELECT c.id, c.original_name, c.duration_s, c.audio_key, c.storage_key
@@ -186,6 +210,8 @@ def run_event_sync(root: Path, event_id: int, progress: Progress | None = None) 
                ORDER BY c.created_at""",
             (event_id,),
         ).fetchall()
+    if only is not None:
+        rows = [r for r in rows if r["id"] in only]
     clips = [
         {"id": r["id"], "name": r["original_name"], "duration": r["duration_s"]}
         for r in rows
@@ -207,7 +233,9 @@ def run_event_sync(root: Path, event_id: int, progress: Progress | None = None) 
     else:
         times = recording_times(root, rows)
         report = build_report(
-            clips, sync_clips(audio, progress=progress, recorded_at=times)
+            clips,
+            sync_clips(audio, progress=progress, recorded_at=times),
+            times,
         )
 
     path = result_path(root, event_id)

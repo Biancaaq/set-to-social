@@ -1,5 +1,6 @@
 import { type CSSProperties, type ReactNode, useCallback, useRef, useState } from 'react'
 import { CLIPS, DRAFTS, handleOf } from '../demo/data'
+import { uploadPath } from '../eventLink'
 import { PillLink } from '../ui/Pill'
 import { Reveal } from '../ui/Reveal'
 import { SegmentedTabs } from '../ui/SegmentedTabs'
@@ -98,7 +99,7 @@ function Hero() {
             <span>You post it tonight.</span>
           </h1>
           <div className="hero-actions">
-            <PillLink to="/e/FestivalMainStage">Upload your clips</PillLink>
+            <PillLink to={uploadPath}>Upload your clips</PillLink>
             <PillLink to="/staff/review" variant="ghost">
               See the review
             </PillLink>
@@ -262,7 +263,7 @@ function Features() {
         color="var(--pink)"
         title={['Scan, film,', 'send. Done.']}
         text="Fans open the event's link from a QR code and send what they filmed, straight from the phone's browser. No app, no password, and uploads carry on after the signal drops."
-        to="/e/FestivalMainStage"
+        to={uploadPath}
         cta="Try the upload page"
       >
         <UploadDemo />
@@ -577,7 +578,7 @@ function DemoCta() {
           Scan, upload, watch it sync, swipe to approve, and open the fan's Wrapped. Four
           screens, one evening.
         </p>
-        <PillLink to="/e/FestivalMainStage">Start with an upload</PillLink>
+        <PillLink to={uploadPath}>Start with an upload</PillLink>
       </Reveal>
 
     </section>

@@ -62,6 +62,11 @@ class Link:
     overlap_s: float
 
 
+# Why a clip that no other clip matched is left out. The replay still plays such a
+# clip, on a timeline of its own: a song filmed by one phone is still a song.
+NO_OVERLAP = "no other clip overlaps it"
+
+
 @dataclass(frozen=True)
 class Placement:
     id: str
@@ -276,7 +281,7 @@ def _solve(
     for members in groups.values():
         if len(members) == 1:
             placements[members[0]] = Placement(
-                members[0], "unsynced", reason="no other clip overlaps it"
+                members[0], "unsynced", reason=NO_OVERLAP
             )
             continue
         root = max(members, key=lambda m: quality[m])
