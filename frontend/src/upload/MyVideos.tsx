@@ -13,12 +13,16 @@ export default function MyVideos() {
     <main className="upload page video-library">
       <header className="upload-header">
         <div className="upload-header-copy">
-          <p className="eyebrow">Video library</p>
+          <p className="eyebrow">Your account</p>
           <h1 className="display">My videos</h1>
-          <p>Watch the clips you sent with this account. Only you and authorized staff can access your submissions.</p>
+          <p>Find the clips you uploaded and your personal Wrapped for each eligible event.</p>
         </div>
       </header>
       <section className="upload-card">
+        {!user && <div className="video-account-intro">
+          <h2>Sign in to your library</h2>
+          <p className="upload-muted">Use the same Google account or verified email you used to upload. Other viewers cannot see your library.</p>
+        </div>}
         <UploadEmail user={user} onUser={setUser} invite={null} onInvite={ignoreInvite} locked={false} />
         {user && <VideoCollection key={user.uid} scope="mine" account={user} />}
       </section>

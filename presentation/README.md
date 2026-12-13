@@ -1,6 +1,6 @@
 # SetToSocial presentation
 
-Open index.html in a browser. The folder includes the fonts, festival photography and GSAP 3.13.0, so playback works offline without a build or server.
+On the site or local dev server, open /presentation. For offline use, open index.html in a browser. The folder includes the fonts, festival photography and GSAP 3.13.0, so playback works offline without a build or server.
 
 - Use the arrow buttons, arrow keys, Page Up / Page Down or a horizontal swipe.
 - F toggles fullscreen. Home or the wordmark returns to the stage.

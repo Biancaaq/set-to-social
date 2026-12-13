@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { type Clip, type Dashboard, previewUrl } from '../admin/api'
 import { PillLink } from '../ui/Pill'
 import { SegmentedTabs } from '../ui/SegmentedTabs'
 import UploadPage from '../upload/UploadPage'
 import { countClips, formatLength, isProcessing, needsLook, preparationText, withEvent } from './pipeline'
 import { StaffGate } from './StaffGate'
+import { StaffAccessContext } from './staffAccessContext'
 import { StaffShell } from './StaffShell'
 import { usePipeline } from './usePipeline'
 
@@ -29,13 +30,15 @@ const matches = (clip: Clip, filter: Filter) =>
   filter === 'all' || (filter === 'attention' ? needsLook(clip) : isProcessing(clip))
 
 const EMPTY: Record<Filter, string> = {
-  all: 'No clips yet. Add some above, or share the fan page.',
+  all: 'No clips yet. Add footage here or share the fan upload page.',
   attention: 'Nothing needs a look.',
   processing: 'Nothing is being processed.',
 }
 
 export default function Footage() {
   const pipeline = usePipeline()
+  const access = useContext(StaffAccessContext)
+  const staffAccount = access.kind === 'signed-in' ? access.session.email : undefined
   return (
     <StaffShell
       title="Upload"
@@ -44,39 +47,49 @@ export default function Footage() {
     >
       <StaffGate pipeline={pipeline}>
         {(data) => (
-          <>
-            <Onward data={data} />
+          <div className="footage-workspace">
             <div className="footage-upload">
-              <UploadPage key={data.event.hashtag} hashtag={data.event.hashtag} embedded onClipSent={pipeline.refresh} />
-              <p className="muted">
-                Fans upload at <a href={`/e/${encodeURIComponent(data.event.hashtag)}`}>/e/{data.event.hashtag}</a>.
-              </p>
+              <UploadPage key={JSON.stringify([staffAccount, data.event.hashtag])} hashtag={data.event.hashtag}
+                embedded staffAccount={staffAccount} onClipSent={pipeline.refresh} />
+              <a className="footage-fan-link" href={`/e/${encodeURIComponent(data.event.hashtag)}`}>Open the fan upload page</a>
             </div>
-            <ClipList clips={data.clips} />
-          </>
+            <div className="footage-library">
+              <Onward data={data} />
+              <ClipList key={data.event.hashtag} clips={data.clips} />
+            </div>
+          </div>
         )}
       </StaffGate>
     </StaffShell>
   )
 }
 
-/** Where uploading leads: a button as soon as there is something to choose or watch. */
+/** Choose stays available even while the worker is preparing drafts. */
 function Onward({ data }: { data: Dashboard }) {
-  const to = data.drafts.length ? '/staff/review' : data.videos.length ? '/staff/video' : null
-  const status = preparationText(data) ?? (data.clips.length ? data.blocked : null)
-  if (!to && !status) return null
+  const counts = countClips(data.clips)
+  const hasDraft = data.drafts.length > 0
+  const canWatch = !hasDraft && data.videos.length > 0
+  const to = canWatch ? '/staff/video' : '/staff/review'
+  const label = hasDraft ? 'Choose shots' : canWatch ? 'Watch the video' : 'Go to Choose'
+  const working = !hasDraft && !canWatch && data.worker.running && (counts.processing > 0 ||
+    data.sync.state === 'running' || data.preparation.state === 'running')
+  const status = hasDraft ? 'A draft is ready to review.'
+    : canWatch ? 'Your rendered video is ready.'
+      : counts.processing ? 'Clips are processing. You can add more while you wait.'
+        : preparationText(data) ?? (counts.total ? data.blocked : null) ?? 'Add clips to start preparing a draft.'
   return (
-    <div className="staff-onward">
-      {to ? (
-        <PillLink to={withEvent(to)} variant="violet" size="lg">
-          {data.drafts.length ? 'Choose shots →' : 'Watch the video →'}
-        </PillLink>
-      ) : (
-        <p className="card" role="status">
-          {status}
+    <section className="card footage-next" aria-label="Next step">
+      <div>
+        <h2>Next step</h2>
+        <p className="muted footage-next-status" role="status">
+          {working && <span className="upload-state-spinner" aria-hidden="true" />}
+          <span>{status}</span>
         </p>
-      )}
-    </div>
+      </div>
+      <PillLink to={withEvent(to, data.event.hashtag)} variant="violet">
+        {label}
+      </PillLink>
+    </section>
   )
 }
 
@@ -90,7 +103,7 @@ function ClipList({ clips }: { clips: Clip[] }) {
   return (
     <section aria-labelledby="clips-title" className="footage-clips">
       <h2 id="clips-title" className="display display-m">
-        Clips <span className="muted">({counts.total})</span>
+        Event footage <span className="muted">({counts.total})</span>
       </h2>
       {filtering && <SegmentedTabs tabs={FILTERS} value={filter} onChange={setFilter} label="Filter clips" idPrefix="footage" />}
       <div id="footage-panel" role={filtering ? 'tabpanel' : undefined} aria-labelledby={filtering ? `footage-tab-${filter}` : undefined}>
@@ -131,7 +144,7 @@ function ClipCard({ clip }: { clip: Clip }) {
           {clip.duration_s !== null && ` · ${formatLength(clip.duration_s)}`}
         </span>
         <span className="footage-chips">
-          {status.label !== 'Ready' && <span className={`chip ${status.chip}`}>{status.label}</span>}
+          <span className={`chip ${status.chip || 'chip-muted'}`}>{status.label}</span>
           {clip.used_seconds !== null && (
             <span className="chip chip-violet">In the latest video: {clip.used_seconds.toFixed(1)} s</span>
           )}

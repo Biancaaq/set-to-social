@@ -15,22 +15,23 @@ const WORKFLOW: ReadonlyArray<Pick<Step, 'id' | 'label' | 'path'>> = [
   { id: 'video', label: 'Video', path: STEP_PATHS.video },
 ]
 
-export function StepStrip({ data, current, path, event, showSteps }: {
+export function StepStrip({ data, current, path, event, showSteps, showEvent = true }: {
   data?: Dashboard | null
   current?: StepId
   path: string
   event: string
   showSteps: boolean
+  showEvent?: boolean
 }) {
   const available = data ? derivePipeline(data).steps : []
   return (
     <nav className="strip" aria-label="Workflow">
       <ol>
-        <li>
+        {showEvent && <li>
           <Link to={withEvent('/staff', event)} className="strip-step" aria-current={path === '/staff' ? 'page' : undefined}>
             Event
           </Link>
-        </li>
+        </li>}
         {showSteps && WORKFLOW.map((step, index) => {
           const info = available.find(({ id }) => id === step.id)
           return (

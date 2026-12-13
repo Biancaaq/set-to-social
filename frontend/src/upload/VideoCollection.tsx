@@ -17,7 +17,7 @@ type Scope = 'mine' | 'all'
 function statusLabel(status: string) {
   if (status === 'uploading') return 'Upload incomplete'
   if (status === 'failed') return 'Upload failed'
-  if (status === 'compressing') return 'Processing'
+  if (status === 'uploaded' || status === 'compressing') return 'Processing'
   return 'Uploaded'
 }
 
@@ -70,6 +70,19 @@ export function VideoCollection({ scope, account }: { scope: Scope; account: Use
     {error && <p className="upload-error" role="alert">{error}</p>}
     {busy && <p role="status">Loading videos.</p>}
     {list?.clips.length === 0 && !busy && <p>{staff ? 'No clips have been submitted yet.' : 'No videos uploaded with this account yet.'}</p>}
+    {!staff && wrappedEvents.size > 0 && <section className="video-wrapped-panel" aria-labelledby="video-wrapped-title">
+      <div>
+        <h2 id="video-wrapped-title">Your Wrapped</h2>
+        <p className="upload-muted">Choose an event to see your personal recap.</p>
+      </div>
+      <div className="video-library-controls">
+        {Array.from(wrappedEvents, ([hashtag, event]) =>
+          <PillLink key={hashtag} to={`/w/${encodeURIComponent(hashtag)}`} size="sm">
+            {event} Wrapped
+          </PillLink>)}
+      </div>
+    </section>}
+    {!staff && list && list.clips.length > 0 && <h2 className="video-library-heading">Your uploads</h2>}
     {list && list.clips.length > 0 && <ul className="my-videos-list">
       {list.clips.map(clip => <li className="upload-item" key={clip.id}>
         <h2>{clip.name}</h2>
@@ -79,8 +92,6 @@ export function VideoCollection({ scope, account }: { scope: Scope; account: Use
       </li>)}
     </ul>}
     <div className="video-library-controls">
-      {!staff && Array.from(wrappedEvents, ([hashtag, event]) =>
-        <PillLink key={hashtag} to={`/w/${encodeURIComponent(hashtag)}`}>Wrapped · {event}</PillLink>)}
       {list?.next_offset != null && <Pill disabled={busy} onClick={() => setOffset(list.next_offset!)}>Load more</Pill>}
       <Pill variant="ghost" disabled={busy} onClick={() => {
         setList(null)
