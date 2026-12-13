@@ -8,6 +8,7 @@ type Clip = {
   status: string
   event: string
   event_hashtag?: string
+  wrapped_enabled?: boolean
   uploader?: string | null
   video_url: string | null
 }
@@ -27,6 +28,8 @@ export function VideoCollection({ scope, account }: { scope: Scope; account: Use
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const staff = scope === 'all'
+  const wrappedEvents = new Map(list?.clips.filter(clip => clip.wrapped_enabled && clip.event_hashtag)
+    .map(clip => [clip.event_hashtag!, clip.event]))
 
   useEffect(() => {
     const controller = new AbortController()
@@ -76,6 +79,8 @@ export function VideoCollection({ scope, account }: { scope: Scope; account: Use
       </li>)}
     </ul>}
     <div className="video-library-controls">
+      {!staff && Array.from(wrappedEvents, ([hashtag, event]) =>
+        <PillLink key={hashtag} to={`/w/${encodeURIComponent(hashtag)}`}>Wrapped · {event}</PillLink>)}
       {list?.next_offset != null && <Pill disabled={busy} onClick={() => setOffset(list.next_offset!)}>Load more</Pill>}
       <Pill variant="ghost" disabled={busy} onClick={() => {
         setList(null)

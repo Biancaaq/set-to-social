@@ -79,11 +79,12 @@ export default function UploadPage({ hashtag, embedded = false, onClipSent }: {
   const sentCount = items.filter(item => item.state === 'done').length
   const canOpenLibrary = !embedded && !localDev && Boolean(emailUser)
   const openingLibrary = canOpenLibrary && !stayHere && sentCount > 0 && sentCount === items.length
+  const wrappedUrl = event?.wrapped_enabled ? `/w/${encodeURIComponent(event.hashtag)}` : null
   useEffect(() => {
     if (!openingLibrary) return
-    const timer = window.setTimeout(() => navigate('/my-videos'), 5000)
+    const timer = window.setTimeout(() => navigate(wrappedUrl ?? '/my-videos'), 5000)
     return () => window.clearTimeout(timer)
-  }, [openingLibrary]);
+  }, [openingLibrary, wrappedUrl])
 
   const update = (id: number, change: Partial<Item>) =>
     setItems((list) => list.map((item) => (item.id === id ? { ...item, ...change } : item)))
@@ -309,10 +310,13 @@ export default function UploadPage({ hashtag, embedded = false, onClipSent }: {
         {canOpenLibrary && sentCount > 0 && <section className="upload-complete">
           <div role="status">
             <h2>{sentCount === 1 ? '1 video uploaded' : `${sentCount} videos uploaded`}</h2>
-            <p>{openingLibrary ? 'Opening My videos in five seconds.' : 'Find your sent clips in My videos.'}</p>
+            <p>{openingLibrary
+              ? `Opening ${wrappedUrl ? 'your Wrapped' : 'My videos'} in five seconds.`
+              : 'Find your sent clips in My videos.'}</p>
           </div>
           <div className="upload-email-actions">
             <PillLink to="/my-videos" size="sm">View my videos</PillLink>
+            {wrappedUrl && <PillLink to={wrappedUrl} size="sm">Open my Wrapped</PillLink>}
             {openingLibrary && <Pill type="button" variant="ghost" size="sm" onClick={() => setStayHere(true)}>Stay here</Pill>}
           </div>
         </section>}
@@ -418,7 +422,7 @@ function FileRow({ item, onRemove }: { item: Item; onRemove: () => void }) {
   return (
     <li className={`upload-item is-${item.state}`}>
       <div className="upload-item-top">
-        <span className="upload-item-name">{item.file.name}</span>
+        <span className="upload-item-name" title={item.file.name}>{item.file.name}</span>
         <span className="upload-muted">{formatBytes(item.file.size)}</span>
       </div>
       {showBar && (

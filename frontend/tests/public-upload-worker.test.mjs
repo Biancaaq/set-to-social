@@ -9,6 +9,22 @@ const send = (path, method, headers = {}, body) =>
   worker.fetch(new Request(site + path, { method, headers, body }), env)
 const clip = '/api/clips/' + 'a'.repeat(32)
 
+test('Wrapped forwards fan and staff credentials only on their matching routes', async (t) => {
+  const authorization = 'Bearer firebase-id-token'
+  const staff = '__Secure-ssc_staff=' + 'a'.repeat(43)
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    const organizer = new URL(url).pathname.startsWith('/api/admin/')
+    assert.equal(opts.headers.get('Authorization'), organizer ? null : authorization)
+    assert.equal(opts.headers.get('Cookie'), organizer ? staff : null)
+    return Response.json({ ok: true })
+  })
+  assert.equal((await send('/api/events/FestivalMainStage/wrapped', 'GET',
+    { Authorization: authorization, Cookie: staff })).status, 200)
+  assert.equal((await send('/api/admin/events/FestivalMainStage/wrapped', 'PUT',
+    { Origin: site, Cookie: staff, 'Content-Type': 'application/json' }, '{}')).status, 200)
+  assert.equal((await send('/api/events/FestivalMainStage/wrapped', 'PUT')).status, 404)
+})
+
 test('event and upload start reach the private origin with the Firebase bearer forwarded only to the backend', async (t) => {
   const calls = []
   t.mock.method(globalThis, 'fetch', async (url, opts) => {

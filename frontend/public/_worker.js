@@ -7,6 +7,7 @@ const publicRoutes = new Set([
 const visitorUploadRoutes = [
   /^POST \/api\/instagram\/invite\/(preview|confirm)$/,
   /^(GET|DELETE) \/api\/events\/me\/clips$/,
+  /^GET \/api\/events\/[a-zA-Z0-9_-]+\/wrapped$/,
   /^GET \/api\/events\/(?:%23)?[a-zA-Z0-9_-]+$/,
   /^POST \/api\/events\/(?:%23)?[a-zA-Z0-9_-]+\/clips$/,
   /^(GET|PATCH) \/api\/clips\/[a-f0-9]{32}\/upload$/,
@@ -24,6 +25,7 @@ const backendAdminRoutes = [
   /^GET \/api\/admin\/(overview|events|access)$/,
   /^POST \/api\/admin\/access$/,
   /^GET \/api\/admin\/events\/(?:%23)?[a-zA-Z0-9_-]+$/,
+  /^(GET|PUT) \/api\/admin\/events\/[a-zA-Z0-9_-]+\/wrapped$/,
   /^GET \/api\/admin\/renders\/[0-9]+\/(review|video|export)$/,
   /^PUT \/api\/admin\/renders\/[0-9]+\/selection$/,
   /^POST \/api\/admin\/renders\/[0-9]+\/(finish|retry|reopen|cancel|post)$/,

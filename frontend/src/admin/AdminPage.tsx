@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { Link } from '../ui/router'
 import { onIdTokenChanged } from '@firebase/auth'
 import { GoogleSignIn } from '../GoogleSignIn'
@@ -314,6 +314,7 @@ function EventDashboard({ hashtag, onSignedOut, canEdit }: { hashtag: string; on
       )}
 
       {canEdit && <SoundboardCard hashtag={hashtag} />}
+      {canEdit && !localDev && <WrappedSchedule hashtag={hashtag} />}
 
       {canEdit && open && data.drafts.some((draft) => draft.id === open.id) && (
         <Review
@@ -345,6 +346,65 @@ function EventDashboard({ hashtag, onSignedOut, canEdit }: { hashtag: string; on
       </section>
     </>
   )
+}
+
+function WrappedSchedule({ hashtag }: { hashtag: string }) {
+  const [endsAt, setEndsAt] = useState('')
+  const [timezone, setTimezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
+  const [cutoff, setCutoff] = useState('')
+  const [saved, setSaved] = useState<number | null>(null)
+  const [published, setPublished] = useState(false)
+  const [recognitionEnabled, setRecognitionEnabled] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void api.getWrappedSchedule(hashtag, controller.signal).then(status => {
+      if (controller.signal.aborted) return
+      setSaved(status.cutoff)
+      setPublished(status.published)
+      setRecognitionEnabled(status.recognition_enabled)
+    }).catch(e => {
+      if (!controller.signal.aborted) setError(message(e))
+    }).finally(() => {
+      if (!controller.signal.aborted) setBusy(false)
+    })
+    return () => controller.abort()
+  }, [hashtag])
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      const result = await api.setWrappedSchedule(hashtag, endsAt, timezone, cutoff)
+      setSaved(Date.parse(result.cutoff) / 1000)
+    } catch (e) {
+      setError(message(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <section className="admin-card" aria-labelledby="wrapped-schedule">
+    <h2 id="wrapped-schedule">Festival Wrapped</h2>
+    {recognitionEnabled === false && <p className="admin-warning">Configure ACRCloud on the backend to start recognizing music.</p>}
+    {saved !== null && <p role="status">
+      {published ? 'Highlights published. ' : ''}
+      Upload cutoff <time dateTime={new Date(saved * 1000).toISOString()}>
+        {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(saved * 1000)}
+      </time> in your local time.
+    </p>}
+    {error && <p role="alert">{error}</p>}
+    {!published && <form className="wrapped-schedule-fields" onSubmit={save}>
+      <label>Event ends <input type="datetime-local" value={endsAt} onChange={e => setEndsAt(e.target.value)} required /></label>
+      <label>Event time zone <input value={timezone} onChange={e => setTimezone(e.target.value)} required placeholder="Europe/Bucharest" /></label>
+      <label>Upload cutoff <input type="datetime-local" value={cutoff} onChange={e => setCutoff(e.target.value)} /></label>
+      <p className="admin-muted">Leave the cutoff empty to use noon the day after the event.</p>
+      <button type="submit" disabled={busy}>{saved === null ? 'Enable Wrapped' : 'Update cutoff'}</button>
+    </form>}
+  </section>
 }
 
 function FinalClip({ video, onReopen }: { video: Video; onReopen?: () => void }) {

@@ -44,7 +44,9 @@ def list_clips(
     rows = conn.execute(
         """
         SELECT clips.id, clips.original_name AS name, clips.status, clips.created_at,
-               events.name AS event
+               events.name AS event, events.hashtag AS event_hashtag,
+               EXISTS (SELECT 1 FROM wrapped_events WHERE event_id = events.id)
+                   AS wrapped_enabled
         FROM contributors JOIN clips ON clips.contributor_id = contributors.id
         JOIN events ON events.id = contributors.event_id
         WHERE contributors.firebase_uid = ?

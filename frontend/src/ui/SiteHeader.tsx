@@ -20,8 +20,8 @@ const MENUS: Menu[] = [
         heading: 'For fans',
         items: [
           { to: '/e/FestivalMainStage', title: 'Upload clips', text: 'Verify your email and send your clips. No app needed.', icon: '↑' },
-          ...(!localDev ? [{ to: '/my-videos', title: 'My videos', text: 'See the clips you sent.', icon: '▶' }] : []),
-          { to: '/w/festival', title: 'Your Wrapped', text: 'Your night in five cards, and your reward.', icon: '★' },
+          ...(!localDev ? [{ to: '/my-videos', title: 'My videos & Wrapped', text: 'Find your uploads and festival recap.', icon: '▶' }] : []),
+          { to: '/w/festival', title: 'Sample Wrapped', text: 'See an example festival recap.', icon: '★' },
         ],
       },
       {

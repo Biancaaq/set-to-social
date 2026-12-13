@@ -19,6 +19,7 @@ const StaffSync = lazy(() => import('./staff/Sync'))
 const StaffUploads = lazy(() => import('./staff/StaffUploads'))
 const VideoPage = lazy(() => import('./staff/VideoPage'))
 const Wrapped = lazy(() => import('./wrapped/Wrapped'))
+const LiveWrapped = lazy(() => import('./wrapped/LiveWrapped'))
 const MyVideos = lazy(() => import('./upload/MyVideos'))
 
 function Screen({ path }: { path: string }) {
@@ -67,10 +68,11 @@ export default function App() {
   const path = usePath()
 
   // Wrapped is a full-screen story, without the site around it.
-  if (/^\/w\/[^/]+\/?$/.test(path)) {
+  const wrapped = path.match(/^\/w\/([a-zA-Z0-9_-]+)\/?$/)
+  if (wrapped) {
     return (
       <Suspense fallback={<div className="screen-loading" />}>
-        <Wrapped />
+        {wrapped[1] === 'festival' ? <Wrapped /> : <LiveWrapped key={wrapped[1]} hashtag={wrapped[1]} />}
       </Suspense>
     )
   }

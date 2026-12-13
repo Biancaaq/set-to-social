@@ -44,10 +44,11 @@ EXTENSIONS = {".mp4", ".mov"}
 
 # Changing the wording means changing the version, so each contributor's record says
 # which text they agreed to (spec section 6).
-CONSENT_VERSION = "2026-12-12-upload-2"
+CONSENT_VERSION = "2026-12-13-upload-3"
 CONSENT_TEXT = (
     "I filmed these videos myself and I am 18 or over. I let the organizer edit "
-    "and publish them with credit to me. I keep ownership of my videos."
+    "and publish them with credit to me. For events with Wrapped, I agree to "
+    "audio recognition for personal and aggregate event stats. I keep ownership of my videos."
 )
 
 HANDLE_RE = re.compile(r"^[A-Za-z0-9._]{1,30}$")
@@ -141,6 +142,9 @@ def get_event(hashtag: str, conn: Db) -> dict:
         "name": event["name"],
         "hashtag": event["hashtag"],
         "open": event["status"] == "open",
+        "wrapped_enabled": conn.execute(
+            "SELECT 1 FROM wrapped_events WHERE event_id = ?", (event["id"],)
+        ).fetchone() is not None,
         "consent": {"version": CONSENT_VERSION, "text": CONSENT_TEXT},
         "limits": {
             "extensions": sorted(EXTENSIONS),
@@ -271,7 +275,7 @@ def start_upload(
     if clip is not None:
         # Same fan, same file: continue it. The old token stops working.
         conn.execute(
-            "UPDATE clips SET token_hash = ?, updated_at = ? WHERE id = ?",
+            "UPDATE clips SET token_hash = ?, updated_at = ?, wrapped_consent = 1 WHERE id = ?",
             (hash_token(token), timestamp, clip["id"]),
         )
         clip_id, key = clip["id"], clip["storage_key"]
@@ -283,8 +287,8 @@ def start_upload(
             """
             INSERT INTO clips
                 (id, contributor_id, original_name, size_bytes, storage_key,
-                 status, token_hash, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, 'uploading', ?, ?, ?)
+                 status, token_hash, created_at, updated_at, wrapped_consent)
+            VALUES (?, ?, ?, ?, ?, 'uploading', ?, ?, ?, 1)
             """,
             (
                 clip_id,
@@ -436,7 +440,8 @@ def finish(conn: sqlite3.Connection, store: LocalStorage, clip: sqlite3.Row) -> 
     # The next step, the compressed copy (spec II), isn't built yet, so the clip waits
     # here. When it is, it moves on to "compressing".
     conn.execute(
-        "UPDATE clips SET status = 'uploaded', duration_s = ?, updated_at = ? WHERE id = ?",
+        "UPDATE clips SET status = 'uploaded', duration_s = ?, updated_at = ?, "
+        "uploaded_at = unixepoch() WHERE id = ?",
         (duration, now(), clip["id"]),
     )
     conn.commit()
