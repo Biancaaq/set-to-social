@@ -17,6 +17,59 @@
   background: var(--surface);
 }
 
+.staff-compact-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: .55rem 1rem;
+  padding-block: .6rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.staff-compact-event { min-width: 0; }
+.staff-compact-event .staff-event {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1rem;
+}
+
+.staff-compact-more { position: relative; justify-self: end; }
+.staff-compact-more summary {
+  display: list-item;
+  min-height: 2.75rem;
+  padding: .65rem .75rem;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.staff-compact-more summary:hover { color: var(--text); }
+
+.staff-compact-menu {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  right: 0;
+  display: grid;
+  gap: .6rem;
+  min-width: min(15rem, 85vw);
+  padding: .7rem;
+  border: 1px solid var(--line);
+  border-radius: .9rem;
+  background: var(--surface-2);
+  box-shadow: 0 12px 30px rgb(0 0 0 / .45);
+}
+.staff-compact-menu .staff-nav-group { grid-template-columns: minmax(0, 1fr); }
+.staff-compact-menu .staff-nav-links { display: grid; }
+
+@media (max-width: 760px) {
+  .staff-compact-bar { grid-template-columns: minmax(0, 1fr) auto; }
+  .staff-compact-bar .strip { grid-column: 1 / -1; grid-row: 2; }
+  .staff-compact-more { grid-column: 2; grid-row: 1; }
+  .staff-compact-bar .strip-step { padding-inline: .5rem; }
+}
+
 .staff-workspace-head {
   display: flex;
   justify-content: space-between;
