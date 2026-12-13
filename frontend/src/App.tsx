@@ -17,6 +17,9 @@ const WrappedSettings = lazy(() => import('./staff/WrappedSettings'))
 const Footage = lazy(() => import('./staff/Footage'))
 const Review = lazy(() => import('./staff/Review'))
 const StaffSync = lazy(() => import('./staff/Sync'))
+const ReplayList = lazy(() => import('./replay/ReplayList'))
+const ReplayPlayer = lazy(() => import('./replay/ReplayPlayer'))
+const StaffReplay = lazy(() => import('./staff/Replay'))
 const StaffUploads = lazy(() => import('./staff/StaffUploads'))
 const VideoPage = lazy(() => import('./staff/VideoPage'))
 const Wrapped = lazy(() => import('./wrapped/Wrapped'))
@@ -27,6 +30,10 @@ function Screen({ path }: { path: string }) {
   // Preserve the main-branch staff sync screen inside the redesigned router.
   const sync = path.match(/^\/e\/([^/]+)\/sync\/?$/)
   if (sync) return <SyncPage hashtag={decodeURIComponent(sync[1])} />
+  // The Events tab: published concerts and their replay.
+  if (/^\/events\/?$/.test(path)) return <ReplayList />
+  const replay = path.match(/^\/events\/([^/]+)\/?$/)
+  if (replay) return <ReplayPlayer hashtag={decodeURIComponent(replay[1])} />
   // The fan upload page is /e/<hashtag>, the link behind each event's QR code.
   const upload = path.match(/^\/e\/([^/]+)\/?$/)
   if (upload) return <UploadPage key={upload[1]} hashtag={decodeURIComponent(upload[1])} />
@@ -38,6 +45,7 @@ function Screen({ path }: { path: string }) {
   if (/^\/staff\/uploads\/?$/.test(path)) return <StaffUploads />
   if (/^\/staff\/review\/?$/.test(path)) return <Review />
   if (/^\/staff\/sync\/?$/.test(path)) return <StaffSync />
+  if (/^\/staff\/replay\/?$/.test(path)) return <StaffReplay />
   if (/^\/staff\/video\/?$/.test(path)) return <VideoPage />
   if (/^\/staff\/?$/.test(path)) return <StaffHub />
   if (/^\/staff\/access\/?$/.test(path)) return <AccessPage />

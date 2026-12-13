@@ -5,6 +5,8 @@ from fastapi import FastAPI
 
 from app import admin, db, my_uploads, staff_auth, uploads, wrapped
 from app.acrcloud import Scanning
+from app.replay.routes import public as replay_public
+from app.replay.routes import staff as replay_staff
 from app.routes.instagram import router as instagram_router
 from app.settings import data_dir
 from app.storage import LocalStorage
@@ -20,7 +22,9 @@ async def lifespan(app: FastAPI):
     app.state.storage = LocalStorage(root / "uploads")
     # The API only records what is wanted. app.worker, a process of its own, does it.
     try:
-        app.state.wrapped_recognition = not app.state.local and Scanning.configured() is not None
+        app.state.wrapped_recognition = (
+            not app.state.local and Scanning.configured() is not None
+        )
     except ValueError:
         logging.getLogger(__name__).error("Festival Wrapped settings are invalid.")
         app.state.wrapped_recognition = False
@@ -35,6 +39,8 @@ def create_app(*, local: bool = False) -> FastAPI:
     app = FastAPI(title="set-to-social", lifespan=lifespan)
     app.state.local = local
     app.include_router(sync_router)
+    app.include_router(replay_public)
+    app.include_router(replay_staff)
     app.include_router(uploads.router)
     app.include_router(my_uploads.router)
     app.include_router(wrapped.router)

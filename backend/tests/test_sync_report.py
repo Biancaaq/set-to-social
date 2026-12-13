@@ -78,6 +78,26 @@ def test_clips_are_matched_to_the_soundboard_recording(tmp_path: Path) -> None:
     assert status == {first: "synced", second: "synced", stranger: "unsynced"}
 
 
+def test_sync_can_be_limited_to_some_clips(tmp_path: Path) -> None:
+    db.init(tmp_path / "app.db")
+    night = make_reference(150)
+    first, second, left_out = "a1" * 16, "b2" * 16, "c3" * 16
+    add_clip(tmp_path, first, phone_copy(night, 20, 40, seed=1, snr_db=10))
+    add_clip(tmp_path, second, phone_copy(night, 35, 40, seed=2, snr_db=10))
+    add_clip(tmp_path, left_out, phone_copy(night, 50, 40, seed=3, snr_db=10))
+
+    report = run_event_sync(tmp_path, 1, only={first, second})
+
+    in_report = {c["id"] for g in report["groups"] for c in g["clips"]}
+    in_report |= {u["id"] for u in report["unsynced"]}
+    assert in_report == {first, second}
+    with closing(db.connect(tmp_path / "app.db")) as conn:
+        status = conn.execute(
+            "SELECT status FROM clips WHERE id = ?", (left_out,)
+        ).fetchone()[0]
+    assert status == "compressed"  # untouched
+
+
 def test_export_of_a_soundboard_sync_keeps_the_recordings_timeline(
     tmp_path: Path,
 ) -> None:

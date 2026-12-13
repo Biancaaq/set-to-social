@@ -1,7 +1,7 @@
 """What the worker does for an event without being asked, and what it was made from.
 
-Two steps: 'sync' lines the clips up (the sync screen), then 'drafts' finds the videos
-staff can choose from. Each remembers its inputs, so it runs again only when they change,
+Three steps: 'sync' lines the clips up (the sync screen), 'drafts' finds the videos
+staff can choose from, and 'replay' names the songs of the concert replay. Each remembers its inputs, so it runs again only when they change,
 and one that failed isn't repeated on the same inputs. The API reads the same to say what
 is waiting.
 """
@@ -12,9 +12,11 @@ import time
 from pathlib import Path
 
 from app import edit
+from app.replay.model import hidden_clips
 from app.sync.report import reference_file
 
-STEPS = ("sync", "drafts")
+# The replay is last: naming songs asks an outside service, so it is the slowest.
+STEPS = ("sync", "drafts", "replay")
 # Fewer cameras than this cannot make a video.
 MIN_CAMERAS = 2
 # An upload that received nothing for this long was given up, so nobody waits for it.
@@ -39,6 +41,9 @@ def inputs(
         out["sync"] = json.dumps(synced)
     if len({edit.camera(r, local=local) for r in rows}) >= MIN_CAMERAS:
         out["drafts"] = json.dumps([synced, [nudge for _, nudge in clips]])
+    if "sync" in out:
+        # Clips staff keep out of the replay change its lineup, not the sync.
+        out["replay"] = json.dumps([synced, sorted(hidden_clips(conn, event_id))])
     return out
 
 

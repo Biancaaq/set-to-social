@@ -106,6 +106,31 @@ soundboard recording when there is one (`backend/app/pipeline/sync.py`, which us
 `backend/app/sync`). A clip that can't be matched with confidence, or drifts too far, is left out
 of the video instead of being guessed.
 
+#### Concert replay
+
+`/events` lists the concerts whose replay staff has published; a concert opens on its first
+song, with the lineup (artist, then songs) under the picture and a **Change POV** button
+that moves to another phone filming the same moment without restarting the song
+(`backend/app/replay`, `frontend/src/replay`). Footage is public only after staff presses
+Publish in the Replay tab.
+
+- **What is "the same concert":** the event whose upload link the clip came through.
+  Sync then groups clips of the same song by their sound. A clip no other clip matches is
+  still played, as a song with one camera.
+- **Naming songs** needs an ACRCloud project (`SETTOSOCIAL_ACRCLOUD_HOST`, `_ACCESS_KEY`,
+  `_ACCESS_SECRET`; use "Recorded Audio" and the Audio Fingerprinting engine). A few
+  seconds of audio go to ACRCloud per lookup. Without it, staff types the lineup in the
+  Replay tab. What staff types is never replaced.
+- **It updates itself:** the worker (`python -m app.worker`) names the songs of an event
+  after its sync, as its third automatic step, and again when staff hides or shows a clip.
+  Footage that already has songs is not sent to ACRCloud again. The worker is what reads
+  the `SETTOSOCIAL_ACRCLOUD_*` variables.
+- **From a terminal:** `uv run --directory backend python -m app.replay.run <hashtag>
+  --data-dir data [--skip-sync] [--only CLIP ...] [--hide CLIP ...] [--unhide CLIP ...]
+  [--publish]` does the same, and `--hide` keeps clips out of the replay.
+- **Upload links:** the site's "Upload clips" buttons lead to `VITE_UPLOAD_EVENT` (the
+  live event's hashtag, set when building the site), else to the demo event.
+
 #### Choosing the segments
 
 A draft can be changed in two ways, and you can switch between them while choosing:

@@ -1,0 +1,60 @@
+.rp-page { padding-block: calc(var(--header-h) + 1.25rem) 4rem; }
+.rp-dim { color: var(--text-2); margin: 0; }
+.rp-error { color: var(--coral); }
+.rp-h { font: 700 0.8rem/1 var(--body); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-2); margin: 0; }
+
+/* Events tab */
+.rp-cards { list-style: none; padding: 0; margin: 2rem 0 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.rp-card { display: flex; flex-direction: column; gap: 0.5rem; padding: 1.25rem; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); text-decoration: none; transition: border-color var(--fast) var(--ease-out), background var(--fast) var(--ease-out); }
+.rp-card:hover { border-color: var(--violet-hi); background: var(--surface-2); }
+.rp-card-name { font: 800 1.35rem/1.1 var(--display); text-transform: uppercase; }
+.rp-card-facts { font-size: 0.85rem; color: var(--text-3); margin-top: auto; }
+
+/* Player: the picture first and as big as the screen allows, the lineup under it */
+.rp-layout { display: flex; flex-direction: column; align-items: center; gap: 2.5rem; margin-top: 1rem; }
+.rp-stage { scroll-margin-top: calc(var(--header-h) + 0.5rem); display: flex; flex-direction: column; gap: 0.9rem; min-width: 0;
+  /* Wide, but not so wide that the controls fall below the fold. */
+  width: min(100%, 900px, max(480px, calc((100dvh - 340px) * 16 / 9))); }
+.rp-now-title { font: 800 1.4rem/1.1 var(--display); text-transform: uppercase; margin: 0 0 0.25rem; overflow-wrap: anywhere; }
+
+.rp-screen { position: relative; background: #000; border-radius: 18px; overflow: hidden; aspect-ratio: 16 / 9; width: 100%; margin-inline: auto; cursor: pointer; border: 1px solid var(--line); }
+.rp-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; pointer-events: none; }
+.rp-video.is-on { opacity: 1; }
+.rp-big-play { position: absolute; inset: 0; margin: auto; width: 72px; height: 72px; border-radius: 50%; border: 0; background: rgb(0 0 0 / 0.6); color: #fff; font-size: 1.6rem; cursor: pointer; backdrop-filter: blur(6px); }
+
+.rp-transport { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.rp-time { font-variant-numeric: tabular-nums; color: var(--text-2); font-size: 0.85rem; }
+.rp-range { flex: 1 1 100%; min-width: 0; height: 28px; accent-color: var(--violet-hi); }
+
+.rp-btn { font: 700 0.9rem var(--body); color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 0.55rem 1.1rem; min-height: 44px; cursor: pointer; }
+.rp-btn:hover:not(:disabled) { border-color: var(--violet-hi); }
+.rp-btn:disabled { opacity: 0.4; cursor: default; }
+.rp-btn-hot { background: var(--violet); border-color: var(--violet); color: #fff; }
+.rp-btn-hot:hover:not(:disabled) { background: var(--violet-hi); }
+
+.rp-pov { display: flex; align-items: center; gap: 1rem; }
+.rp-pov-count { font-size: 0.85rem; }
+.rp-pov-note { font-size: 0.82rem; }
+
+/* Lineup */
+.rp-lineup { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; width: min(100%, 900px); }
+.rp-artist-name { font: 800 1.15rem/1.1 var(--display); text-transform: uppercase; margin: 0 0 0.5rem; overflow-wrap: anywhere; }
+.rp-songs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+.rp-song { width: 100%; display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: 0.5rem; align-items: center; text-align: left; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 0.6rem 0.8rem; min-height: 44px; cursor: pointer; }
+.rp-song:hover { border-color: var(--violet-hi); }
+.rp-song[aria-current='true'] { border-color: var(--green); background: var(--surface-2); }
+.rp-song-n { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.rp-song-title { overflow-wrap: anywhere; }
+.rp-song-len { color: var(--text-3); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+
+/* Staff: make and correct the lineup */
+.rp-admin { display: flex; flex-direction: column; gap: 1rem; }
+.rp-admin-bar { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+.rp-admin-bar a.rp-btn { text-decoration: none; display: inline-flex; align-items: center; }
+.rp-group { display: flex; flex-direction: column; gap: 0.6rem; padding: 1rem; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); align-items: flex-start; }
+.rp-row { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); align-items: center; width: 100%; }
+.rp-field { font: inherit; color: var(--text); background: var(--black); border: 1px solid var(--line); border-radius: 10px; padding: 0.55rem 0.7rem; min-height: 44px; min-width: 0; }
+.rp-num { max-width: 6.5rem; }
+.rp-source { font-size: 0.8rem; }
+
+@media (pointer: coarse) { .rp-range { height: 44px; } }

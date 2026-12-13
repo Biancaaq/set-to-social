@@ -15,6 +15,7 @@ const TABS = [
   { to: '/staff/review', label: 'Select & Sync' },
   { to: '/staff/video', label: 'Video' },
   { to: '/staff/sync', label: 'Sync timeline' },
+  { to: '/staff/replay', label: 'Replay' },
 ]
 
 /** The heading, sub-navigation and, on the pipeline screens, the step strip shared by the staff screens. */

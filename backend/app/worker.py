@@ -21,6 +21,8 @@ from app import compress, db, edit, prepare
 from app.acrcloud import Scanning
 from app.db import connect, now
 from app.lock import lock_file
+from app.replay import recognize
+from app.replay.build import NothingToBuild, build_replay
 from app.settings import data_dir
 from app.storage import LocalStorage
 from app.sync.report import run_event_sync
@@ -45,6 +47,7 @@ class Worker:
         plan_drafts=edit.plan_drafts,
         render_chosen=edit.render_chosen,
         run_sync=run_event_sync,
+        run_replay=build_replay,
         settle_s: float = SETTLE_S,
         local: bool = False,
     ) -> None:
@@ -57,6 +60,7 @@ class Worker:
         self.plan_drafts = plan_drafts
         self.render_chosen = render_chosen
         self.run_sync = run_sync
+        self.run_replay = run_replay
         self.settle_s = settle_s
         self.local = local
         # Event -> (inputs, since when they have been these).
@@ -289,7 +293,9 @@ class Worker:
             due = [s for s in prepare.STEPS if s in wanted and made.get(s) != wanted[s]]
             if not due or time.monotonic() - seen[1] < self.settle_s:
                 continue
-            step = self.sync if due[0] == "sync" else self.draft
+            step = {"sync": self.sync, "drafts": self.draft, "replay": self.replay}[
+                due[0]
+            ]
             self.run_step(conn, event, due[0], wanted[due[0]], step)
             return True
         return False
@@ -329,6 +335,19 @@ class Worker:
             event["id"],
             lambda done, total: report(done=done, total=total),
         )
+
+    def replay(self, conn, event, report) -> None:
+        """Names the songs of the event's footage that has no lineup yet."""
+        report(stage="Naming the songs")
+        try:
+            self.run_replay(
+                self.root,
+                event["id"],
+                recognize.from_env(),
+                lambda done, total: report(done=done, total=total),
+            )
+        except NothingToBuild:
+            pass  # sync placed no clips: there is no concert to show yet
 
     def draft(self, conn, event, report) -> None:
         """Replaces the drafts staff haven't touched with new ones."""
@@ -405,10 +424,14 @@ def main(*, local: bool = False) -> int:
         if not local:
             try:
                 if provider := Scanning.configured():
-                    recognition = WrappedWorker(worker.db_path, worker.storage, provider)
+                    recognition = WrappedWorker(
+                        worker.db_path, worker.storage, provider
+                    )
                     recognition.start()
             except ValueError:
-                log.error("Festival Wrapped settings are invalid. Recognition is disabled.")
+                log.error(
+                    "Festival Wrapped settings are invalid. Recognition is disabled."
+                )
         try:
             worker.serve(threading.Event())
         except KeyboardInterrupt:
