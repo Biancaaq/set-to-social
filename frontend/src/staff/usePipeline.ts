@@ -1,77 +1,112 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { type Dashboard, getDashboard, getEvents } from '../admin/api'
-import { eventFromUrl, isBusy, withEvent } from './pipeline'
+import { AdminError, type Dashboard, type StaffSession, getDashboard, getEvents } from '../admin/api'
+import { eventFromUrl, isBusy } from './pipeline'
 import { canUsePipeline, StaffAccessContext } from './staffAccessContext'
 
 export type Pipeline = {
-  /** '' until an event is picked, when the address doesn't name one. */
   hashtag: string
-  /** The last answer, kept when a later request fails. */
   data: Dashboard | null
   error: string
-  /** Asks again right away, for example after something was started. */
   refresh: () => void
 }
 
-type Latest = { hashtag: string; data: Dashboard | null; error: string }
+type Latest = { session: StaffSession | null; hashtag: string; data: Dashboard | null; error: string }
 
-/**
- * The event's dashboard for the staff screens, asked again every 2 s while something
- * is running (a render, a sync, clips being processed) and every 5 s otherwise.
- * Only asks when the signed-in account is an owner or admin.
- *
- * Without `?event=` it picks the event with the newest footage and puts it in the
- * address, so the next screens stay on it even if footage arrives somewhere else.
- */
+// Store only a navigation hint. Staff data is kept in memory per active session.
+const keyFor = (session: StaffSession) => 'settosocial.staff-event:' + session.email.toLowerCase()
+const dashboards = new WeakMap<StaffSession, { hashtag: string; data: Dashboard }>()
+
+function rememberedEvent(session: StaffSession) {
+  try {
+    const value = sessionStorage.getItem(keyFor(session)) ?? ''
+    return /^#?[a-zA-Z0-9_-]+$/.test(value) ? value : ''
+  } catch { return '' }
+}
+
+function rememberEvent(session: StaffSession, hashtag: string) {
+  try {
+    if (hashtag) sessionStorage.setItem(keyFor(session), hashtag)
+    else sessionStorage.removeItem(keyFor(session))
+  } catch { /* Storage is optional. */ }
+}
+
+function pinEvent(hashtag: string) {
+  const url = new URL(window.location.href)
+  url.searchParams.set('event', hashtag)
+  window.history.replaceState(window.history.state, '', url)
+}
+
+/** Reuse the last dashboard between Staff tabs; always refresh it against FastAPI. */
 export function usePipeline(): Pipeline {
   const access = useContext(StaffAccessContext)
-  const enabled = canUsePipeline(access)
-  const hashtag = eventFromUrl()
-  const [latest, setLatest] = useState<Latest>({ hashtag, data: null, error: '' })
+  const session = access.kind === 'signed-in' && canUsePipeline(access) ? access.session : null
+  const [latest, setLatest] = useState<Latest>({ session: null, hashtag: '', data: null, error: '' })
+  const [ignored, setIgnored] = useState<{ session: StaffSession; hashtag: string } | null>(null)
+  const remembered = session ? rememberedEvent(session) : ''
+  const hashtag = eventFromUrl() || (ignored?.session === session && ignored?.hashtag === remembered ? '' : remembered)
   const askNow = useRef<(() => void) | null>(null)
 
   useEffect(() => {
-    if (!enabled) return
+    if (!session) return
     let cancelled = false
     let timer: number | undefined
-    // Each request has a number, so an answer that arrives late is ignored.
-    let latestRequest = 0
+    let pending: AbortController | undefined
 
     const poll = () => {
       window.clearTimeout(timer)
-      const mine = ++latestRequest
-      const answer = hashtag ? getDashboard(hashtag) : getEvents()
-      answer
-        .then((next) => {
-          if (cancelled || mine !== latestRequest) return
-          if (Array.isArray(next)) {
-            if (!next.length) throw new Error('There are no events yet.')
-            const picked = next[0].hashtag
-            window.history.replaceState({}, '', withEvent(window.location.pathname, picked))
-            setLatest({ hashtag: picked, data: null, error: '' }) // Runs this again for that event.
-            return
-          }
-          setLatest({ hashtag, data: next, error: '' })
-          timer = window.setTimeout(poll, isBusy(next) ? 2000 : 5000)
-        })
-        .catch((e: unknown) => {
-          if (cancelled || mine !== latestRequest) return
-          const error = e instanceof Error ? e.message : 'Something went wrong.'
-          setLatest((previous) => ({ hashtag, data: previous.hashtag === hashtag ? previous.data : null, error }))
-          timer = window.setTimeout(poll, 5000)
-        })
+      pending?.abort()
+      const controller = new AbortController()
+      pending = controller
+      const answer = hashtag ? getDashboard(hashtag, controller.signal) : getEvents(controller.signal)
+      void answer.then(next => {
+        if (cancelled || controller.signal.aborted) return
+        if (Array.isArray(next)) {
+          if (!next.length) throw new Error('There are no events yet.')
+          const picked = next[0].hashtag
+          pinEvent(picked)
+          setLatest({ session, hashtag: picked, data: null, error: '' })
+          return
+        }
+        if (!eventFromUrl()) pinEvent(hashtag)
+        rememberEvent(session, hashtag)
+        dashboards.set(session, { hashtag, data: next })
+        setLatest({ session, hashtag, data: next, error: '' })
+        timer = window.setTimeout(poll, isBusy(next) ? 2000 : 5000)
+      }).catch((e: unknown) => {
+        if (cancelled || controller.signal.aborted) return
+        const status = e instanceof AdminError ? e.status : 0
+        if (status === 404 && hashtag && !eventFromUrl()) {
+          dashboards.delete(session)
+          rememberEvent(session, '')
+          setIgnored({ session, hashtag })
+          setLatest({ session, hashtag: '', data: null, error: '' })
+          return
+        }
+        const forbidden = status === 401 || status === 403 || status === 404
+        const cached = dashboards.get(session)
+        if (forbidden) dashboards.delete(session)
+        const error = e instanceof Error ? e.message : 'Something went wrong.'
+        setLatest({ session, hashtag, data: !forbidden && cached?.hashtag === hashtag ? cached.data : null, error })
+        timer = window.setTimeout(poll, 5000)
+      })
     }
     askNow.current = poll
     poll()
-
     return () => {
       cancelled = true
+      pending?.abort()
       askNow.current = null
       window.clearTimeout(timer)
     }
-  }, [hashtag, enabled])
+  }, [hashtag, session])
 
   const refresh = useCallback(() => askNow.current?.(), [])
-  const current = enabled && latest.hashtag === hashtag
-  return { hashtag, data: current ? latest.data : null, error: current ? latest.error : '', refresh }
+  const current = session !== null && latest.session === session && latest.hashtag === hashtag
+  const fallback = session && dashboards.get(session)
+  return {
+    hashtag,
+    data: current ? latest.data : fallback && fallback.hashtag === hashtag ? fallback.data : null,
+    error: current ? latest.error : '',
+    refresh,
+  }
 }

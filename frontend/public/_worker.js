@@ -22,7 +22,7 @@ const teamRoutes = [/^GET \/api\/instagram\/invite$/]
 const backendAdminRoutes = [
   /^(GET|PUT) \/api\/admin\/instagram$/,
   /^POST \/api\/admin\/(session|logout)$/,
-  /^GET \/api\/admin\/(overview|events|access)$/,
+  /^GET \/api\/admin\/(overview|events|access|session)$/,
   /^POST \/api\/admin\/access$/,
   /^GET \/api\/admin\/events\/(?:%23)?[a-zA-Z0-9_-]+$/,
   /^(GET|PUT) \/api\/admin\/events\/[a-zA-Z0-9_-]+\/wrapped$/,

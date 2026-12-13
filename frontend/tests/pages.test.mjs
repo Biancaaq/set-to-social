@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import worker from '../public/_worker.js'
 import './public-upload-worker.test.mjs'
+import './staff-session.test.mjs'
 
 const site = 'https://set-to-social.thrivesolution.ro'
 const env = {
@@ -89,5 +90,25 @@ test('organizer requests pass through to FastAPI without Cloudflare deciding the
   assert.ok(session.headers.get('Set-Cookie')?.startsWith(organizer))
   assert.equal((await call('/api/admin/access', { method: 'POST', headers })).status, 403)
   assert.equal((await call('/api/admin/login', { method: 'POST', headers })).status, 404)
+  assert.equal(mock.mock.callCount(), 2)
+})
+
+test('GET staff session forwards only its existing cookie and is never publicly cached', async (t) => {
+  const organizer = '__Secure-ssc_staff=' + 's'.repeat(43)
+  const mock = t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    assert.equal(new URL(url).pathname, '/api/admin/session')
+    assert.equal(opts.method, 'GET')
+    const cookie = opts.headers.get('Cookie')
+    assert.ok(cookie === organizer || cookie === null)
+    return Response.json({}, { status: cookie ? 200 : 401, headers: { 'Set-Cookie': 'other=ignored' } })
+  })
+  const warm = await call('/api/admin/session', {
+    headers: { Cookie: 'unrelated=secret; ' + organizer },
+  })
+  assert.equal(warm.status, 200)
+  assert.match(warm.headers.get('Cache-Control'), /no-store/)
+  assert.equal(warm.headers.get('Set-Cookie'), null)
+  assert.equal((await call('/api/admin/session')).status, 401)
+  assert.equal((await call('/api/admin/session', { headers: { Origin: 'https://other.example' } })).status, 403)
   assert.equal(mock.mock.callCount(), 2)
 })

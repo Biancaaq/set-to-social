@@ -158,6 +158,9 @@ export const startSession = (idToken: string, signal?: AbortSignal) =>
     headers: { Authorization: `Bearer ${idToken}` },
     signal,
   })
+export const probeSession = (signal?: AbortSignal) =>
+  request<StaffSession>('/session', { signal }).catch(() => null)
+
 export async function getSession(signal?: AbortSignal): Promise<StaffSession> {
   // The dev server is up before the API, so keep asking for a while when nothing answers.
   for (let tries = 0; ; tries++) {
@@ -186,8 +189,8 @@ export const changeAccess = (email: string, action: MemberAction, role?: Invited
   request<AccessUpdate>('/access', json('POST', { email, action, role }))
 export const getEvents = (signal?: AbortSignal) => request<EventName[]>('/events', { signal })
 
-export const getDashboard = (hashtag: string) =>
-  request<Dashboard>(`/events/${encodeURIComponent(hashtag)}`)
+export const getDashboard = (hashtag: string, signal?: AbortSignal) =>
+  request<Dashboard>(`/events/${encodeURIComponent(hashtag)}`, { signal })
 
 export type Decision = 'keep' | 'reject' | null
 
