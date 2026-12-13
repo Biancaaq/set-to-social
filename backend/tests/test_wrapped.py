@@ -92,6 +92,10 @@ def test_schedule_worker_and_private_recap(staff, monkeypatch):
         add_clip(conn, event, "a", "test-fan", now - 5)
         add_clip(conn, event, "b", "test-fan", now - 5)
         add_clip(conn, event, "late", "test-fan", cutoff + 1)
+        add_clip(conn, event, "old", "test-fan", now - 5)
+        add_clip(conn, event, "private-failure", "other-fan", now - 5)
+        conn.execute("UPDATE clips SET wrapped_consent = 0 WHERE id = 'old'")
+        conn.execute("UPDATE clips SET status = 'failed' WHERE id = 'private-failure'")
     worker.tick()
     assert provider.submits == 3
     worker.tick()
@@ -104,6 +108,7 @@ def test_schedule_worker_and_private_recap(staff, monkeypatch):
     assert response.headers["cache-control"] == "private, no-store"
     assert response.json()["artists"] == [{"name": "Artist", "value": 16}]
     assert response.json()["pending"] == 1
+    assert response.json()["upload_status"] == {"older": 1, "failed": 0, "incomplete": 0}
     assert staff.get(endpoint).status_code == 401
     assert (
         staff.get(endpoint, headers={"Authorization": "Bearer other-fan"}).json()[
